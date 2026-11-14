@@ -8,6 +8,13 @@
 - P01B establishes the tenant, membership, and entitlement foundations. Keep public registration disabled; add product modules, payment, and broader tenant workflows only in their approved milestones.
 - For future Life2.0 UI, use the official v0.4 Figma prototype as the visual reference when the Product Owner supplies it.
 
+## Life2.0 design system
+
+- Use the shared Life2.0 Design System for new private-area modules; do not recreate existing components.
+- Use semantic design tokens and approved module themes. Do not introduce arbitrary colors, spacing, or component dimensions without a design reference or documented reason.
+- Verify new private UI in both light and dark themes and at mobile, tablet, and desktop sizes.
+- Keep Life2.0 styles scoped to the private application and preserve the public portfolio's styles, appearance, and behavior.
+
 ## Milestones and Git
 
 - `main` is production; never modify it directly.
