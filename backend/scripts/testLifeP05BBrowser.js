@@ -1,0 +1,727 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import process from "node:process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(scriptDirectory, "../..");
+const appUrl = "http://127.0.0.1:5173";
+const apiUrl = "http://127.0.0.1:5001/api";
+const password = process.env.P05B_TEST_PASSWORD;
+const chromePath =
+  process.env.P05B_CHROME_PATH ||
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const screenshotDirectory = path.join(
+  projectRoot,
+  "docs",
+  "life2",
+  "screenshots",
+);
+const viewportMatrix = [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 430, height: 932 },
+  { width: 768, height: 1024 },
+  { width: 820, height: 1180 },
+  { width: 1024, height: 768 },
+  { width: 1280, height: 720 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
+];
+
+if (typeof password !== "string" || password.length < 12) {
+  throw new Error(
+    "Set P05B_TEST_PASSWORD to a temporary synthetic password of at least 12 characters.",
+  );
+}
+
+const requireFromRepository = createRequire(import.meta.url);
+const playwrightCoreDirectory = process.env.P05B_PLAYWRIGHT_CORE_DIR;
+let requirePlaywrightCore = requireFromRepository;
+if (playwrightCoreDirectory) {
+  requirePlaywrightCore = createRequire(
+    path.join(playwrightCoreDirectory, "package.json"),
+  );
+}
+let playwrightCore;
+try {
+  playwrightCore = requirePlaywrightCore("playwright-core");
+} catch (localError) {
+  throw new Error(
+    "Install playwright-core in a temporary directory and set P05B_PLAYWRIGHT_CORE_DIR.",
+    { cause: localError },
+  );
+}
+
+const { chromium } = playwrightCore;
+const browserDiagnostics = [];
+let passedChecks = 0;
+let browser;
+let harnessProcess;
+
+const pass = (name) => {
+  passedChecks += 1;
+  console.log(`PASS ${name}`);
+};
+
+const sanitizeConsoleError = (text) =>
+  text
+    .replace(
+      /data:[\w./+-]+;base64,[A-Za-z0-9+/=]+/g,
+      "data:[embedded image omitted]",
+    )
+    .slice(0, 500);
+
+const waitForHarness = async () => {
+  const deadline = Date.now() + 120_000;
+  let lastError;
+  while (Date.now() < deadline) {
+    if (harnessProcess.exitCode !== null) {
+      throw new Error(
+        `Synthetic browser harness exited with code ${harnessProcess.exitCode}.`,
+      );
+    }
+    try {
+      const [frontend, csrf, content] = await Promise.all([
+        fetch(appUrl),
+        fetch(`${apiUrl}/auth/csrf`, {
+          headers: { Origin: appUrl },
+          signal: AbortSignal.timeout(3000),
+        }),
+        fetch(`${apiUrl}/content/gb`, {
+          headers: { Origin: appUrl },
+          signal: AbortSignal.timeout(3000),
+        }),
+      ]);
+      assert.equal(frontend.status, 200);
+      assert.equal(csrf.status, 200);
+      assert.equal(content.status, 200);
+      return;
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  throw new Error("Synthetic browser harness did not become ready.", {
+    cause: lastError,
+  });
+};
+
+const createContext = async (viewport) => {
+  const context = await browser.newContext({
+    deviceScaleFactor: 1,
+    locale: "en-US",
+    reducedMotion: "reduce",
+    viewport,
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  page.setDefaultNavigationTimeout(20_000);
+
+  const diagnostics = {
+    scenario: `context-${browserDiagnostics.length + 1}`,
+    pageErrors: [],
+    consoleErrorCount: 0,
+    consoleErrorSamples: [],
+    failedRequests: [],
+    cancelledRequests: [],
+    httpErrors: [],
+  };
+  page.on("pageerror", (error) => diagnostics.pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      diagnostics.consoleErrorCount += 1;
+      if (diagnostics.consoleErrorSamples.length < 12) {
+        diagnostics.consoleErrorSamples.push(
+          sanitizeConsoleError(message.text()),
+        );
+      }
+    }
+  });
+  page.on("requestfailed", (request) => {
+    const requestUrl = new URL(request.url());
+    const failure = request.failure()?.errorText || "failed";
+    const description = `${request.method()} ${requestUrl.pathname}: ${failure}`;
+    if (failure === "net::ERR_ABORTED") {
+      diagnostics.cancelledRequests.push(description);
+    } else {
+      diagnostics.failedRequests.push(description);
+    }
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      diagnostics.httpErrors.push({
+        path: new URL(response.url()).pathname,
+        status: response.status(),
+      });
+    }
+  });
+  browserDiagnostics.push(diagnostics);
+  return { context, page, diagnostics };
+};
+
+const goto = async (page, pathname) => {
+  const response = await page.goto(`${appUrl}${pathname}`, {
+    waitUntil: "domcontentloaded",
+  });
+  assert.equal(response?.status(), 200, `Unable to load ${pathname}`);
+};
+
+const login = async (page, email) => {
+  await goto(page, "/login");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.locator("form button[type='submit']").click();
+  await page.waitForURL((url) => url.pathname.startsWith("/private"));
+  await page.locator(".life-platform-shell").waitFor({ state: "visible" });
+};
+
+const listWorkspaces = async (context) => {
+  const response = await context.request.get(`${apiUrl}/life/v1/workspaces`);
+  assert.equal(response.status(), 200);
+  const data = await response.json();
+  assert.ok(Array.isArray(data.workspaces));
+  return data.workspaces;
+};
+
+const workspaceByName = (workspaces, name) => {
+  const workspace = workspaces.find((entry) => entry.name === name);
+  assert.ok(workspace, `Synthetic workspace "${name}" was not returned`);
+  return workspace;
+};
+
+const selectWorkspace = async (page, workspace) => {
+  const selector = page.locator("#life-workspace");
+  await selector.waitFor({ state: "visible" });
+  await selector.selectOption(workspace.id);
+  assert.equal(await selector.inputValue(), workspace.id);
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('.life-notice[role="status"]') &&
+      Boolean(
+        document.querySelector(
+          ".life-overview-page, .life-module-page, .life-access-denied, .life-finance",
+        ),
+      ),
+  );
+};
+
+const setTheme = async (page, theme) => {
+  const shell = page.locator(".life-platform-shell");
+  const currentTheme = await shell.getAttribute("data-theme");
+  if (currentTheme !== theme) {
+    const themeLabel =
+      theme === "dark"
+        ? /dark theme|switch to dark/i
+        : /light theme|switch to light/i;
+    await page.getByRole("button", { name: themeLabel }).click();
+    await page.locator(`.life-platform-shell[data-theme="${theme}"]`).waitFor();
+  }
+  assert.equal(await shell.getAttribute("data-theme"), theme);
+};
+
+const saveScreenshot = async (page, name, viewport) => {
+  const filePath = path.join(screenshotDirectory, name);
+  const image = await page.screenshot({
+    animations: "disabled",
+    fullPage: false,
+    path: filePath,
+  });
+  assert.equal(image.readUInt32BE(16), viewport.width);
+  assert.equal(image.readUInt32BE(20), viewport.height);
+  return path.relative(projectRoot, filePath).replaceAll("\\", "/");
+};
+
+const measureViewport = async (page, viewport, theme, diagnostics) => {
+  const measurement = await page.evaluate(() => {
+    const shell = document.querySelector(".life-platform-shell");
+    const sidebar = document.querySelector(".life-sidebar");
+    const main = document.querySelector(".life-main");
+    const menuToggle = document.querySelector(".life-menu-toggle");
+    const sidebarStyle = getComputedStyle(sidebar);
+    const navigationMode =
+      getComputedStyle(menuToggle).display !== "none"
+        ? "drawer"
+        : sidebar.getBoundingClientRect().width <= 100
+          ? "compact"
+          : "desktop";
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      documentWidth: document.documentElement.scrollWidth,
+      shellWidth: shell.getBoundingClientRect().width,
+      sidebarWidth:
+        sidebarStyle.visibility === "visible"
+          ? sidebar.getBoundingClientRect().width
+          : 0,
+      contentWidth: main.getBoundingClientRect().width,
+      navigationMode,
+      theme: shell.getAttribute("data-theme"),
+    };
+  });
+
+  assert.equal(measurement.innerWidth, viewport.width);
+  assert.equal(measurement.innerHeight, viewport.height);
+  assert.ok(
+    measurement.documentWidth <= measurement.innerWidth,
+    `Horizontal overflow at ${viewport.width}x${viewport.height} ${theme}`,
+  );
+  assert.ok(
+    Math.abs(measurement.shellWidth - measurement.innerWidth) <= 1,
+    `Shell is not full-width at ${viewport.width}px`,
+  );
+  assert.ok(measurement.contentWidth > 0);
+  assert.equal(measurement.theme, theme);
+  assert.equal(
+    measurement.navigationMode,
+    viewport.width <= 760
+      ? "drawer"
+      : viewport.width <= 1100
+        ? "compact"
+        : "desktop",
+  );
+  return {
+    ...measurement,
+    pageErrors: diagnostics.pageErrors.length,
+    failedRequests: diagnostics.failedRequests.length,
+    cancelledRequests: diagnostics.cancelledRequests.length,
+    consoleErrors: diagnostics.consoleErrorCount,
+  };
+};
+
+const runOwnerScenario = async () => {
+  const { context, page, diagnostics } = await createContext({
+    width: 1280,
+    height: 800,
+  });
+
+  await goto(page, "/");
+  await page.locator(".bg-hero-pattern").waitFor({ state: "attached" });
+  const publicStylesBefore = await page.evaluate(() => ({
+    lifeActive: document.body.classList.contains("life-active"),
+    animation: getComputedStyle(document.body).animationName,
+    cursor: getComputedStyle(document.body).cursor,
+  }));
+  assert.equal(publicStylesBefore.lifeActive, false);
+  pass("public portfolio loads with its public styles");
+
+  await login(page, "finance-owner@example.test");
+  const workspaces = await listWorkspaces(context);
+  const financeWorkspace = workspaceByName(workspaces, "Finance workspace");
+  const noFinanceWorkspace = workspaceByName(
+    workspaces,
+    "Workspace without Finance",
+  );
+  await selectWorkspace(page, financeWorkspace);
+  await page
+    .locator('#life-navigation a[href="/private/modules/finance"]')
+    .waitFor({ state: "visible" });
+  await page
+    .locator('#life-navigation a[href="/private/modules/productivity"]')
+    .waitFor({ state: "detached" });
+
+  await page
+    .locator('#life-navigation a[href="/private/modules/finance"]')
+    .click();
+  await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  await page.locator(".life-finance").waitFor({ state: "visible" });
+  const initialFinanceText = await page.locator(".life-finance").innerText();
+  assert.match(initialFinanceText, /No accounts yet/i);
+  assert.doesNotMatch(initialFinanceText, /demo|restaurant|paycheck/i);
+  pass("Finance loads from the server-derived entitlement without demo data");
+
+  const tabs = page.locator(".life-finance-tabs");
+  const dialog = page.getByRole("dialog");
+  const today = await page.evaluate(() => new Date().toISOString().slice(0, 10));
+  const createAccount = async (name, amount) => {
+    await page.getByRole("button", { name: "Add account", exact: true }).first().click();
+    await dialog.getByLabel("Account name").fill(name);
+    await dialog.getByLabel("Currency").fill("EUR");
+    await dialog.getByLabel("Opening balance (optional)").fill(amount);
+    await dialog.getByLabel("Opening date").fill(today);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "Account created." }).waitFor();
+    await dialog.waitFor({ state: "hidden" });
+  };
+
+  await createAccount("Synthetic checking", "1000.00");
+  await createAccount("Synthetic reserve", "250.00");
+  await tabs.getByRole("button", { name: "Accounts", exact: true }).click();
+  await page.getByRole("heading", {
+    name: "Synthetic checking",
+    exact: true,
+  }).waitFor();
+  await page.getByRole("heading", {
+    name: "Synthetic reserve",
+    exact: true,
+  }).waitFor();
+  const checkingAccount = page
+    .locator(".life-finance-account")
+    .filter({ has: page.getByRole("heading", { name: "Synthetic checking" }) });
+  await checkingAccount.getByRole("button", { name: "Archive" }).click();
+  await checkingAccount.getByText("Archived", { exact: true }).waitFor();
+  await checkingAccount.getByRole("button", { name: "Restore" }).click();
+  await checkingAccount.getByText("Active", { exact: true }).waitFor();
+  pass("owner can create accounts with explicit opening balances");
+
+  await tabs.getByRole("button", { name: "Movements", exact: true }).click();
+  await page.getByRole("button", { name: "Add category", exact: true }).click();
+  await dialog.getByLabel("Category name").fill("Synthetic groceries");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Category created." }).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+
+  const createMovement = async ({ kind, amount, description, category }) => {
+    await page.getByRole("button", { name: "Add movement", exact: true }).first().click();
+    await dialog
+      .getByRole("option", { name: /Synthetic checking/ })
+      .waitFor({ state: "attached" });
+    await dialog
+      .getByLabel("Account")
+      .selectOption({ label: "Synthetic checking · EUR" });
+    await dialog.getByLabel("Type").selectOption(kind);
+    await dialog.getByLabel("Amount").fill(amount);
+    await dialog.getByLabel("Description").fill(description);
+    await dialog.getByLabel("Date").fill(today);
+    if (category) {
+      await dialog
+        .getByLabel("Category")
+        .selectOption({ label: "Synthetic groceries" });
+    }
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "Movement recorded." }).waitFor();
+    await dialog.waitFor({ state: "hidden" });
+  };
+
+  await createMovement({
+    kind: "expense",
+    amount: "12.34",
+    description: "Synthetic groceries",
+    category: true,
+  });
+  await createMovement({
+    kind: "income",
+    amount: "42.00",
+    description: "Synthetic test income",
+    category: false,
+  });
+  assert.equal(
+    await page.getByRole("button", { name: "Reverse: Synthetic groceries" }).count(),
+    1,
+  );
+  pass("owner can record categorized expenses and income");
+
+  await page.getByRole("button", { name: "Transfer", exact: true }).click();
+  await dialog.getByLabel("From account").selectOption({
+    label: "Synthetic checking · EUR",
+  });
+  await dialog.getByLabel("To account").selectOption({
+    label: "Synthetic reserve · EUR",
+  });
+  await dialog.getByLabel("Amount debited").fill("50.00");
+  await dialog.getByLabel("Amount credited").fill("50.00");
+  await dialog.getByLabel("Date").fill(today);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Transfer recorded." }).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  pass("owner can record a balanced same-currency transfer");
+
+  await page
+    .getByRole("button", { name: "Correct: Synthetic groceries", exact: true })
+    .click();
+  await dialog.getByLabel("Description").fill("Synthetic groceries corrected");
+  await dialog.getByLabel("Amount").fill("13.00");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Movement reversed and corrected." })
+    .waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", {
+      name: "Reverse: Synthetic test income",
+      exact: true,
+    })
+    .click();
+  await dialog.getByLabel("Date").fill(today);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Movement reversed." }).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  pass("correction and reversal preserve the original ledger events");
+
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.locator('[data-testid="overview-dashboard"]').waitFor();
+  const financeBalance = page.getByRole("link", {
+    name: "Open Finance balance",
+  });
+  await financeBalance.waitFor();
+  await page.getByText("Synthetic groceries corrected", { exact: true }).waitFor();
+  assert.match(await financeBalance.innerText(), /€1,237\.00/);
+  pass("Overview displays live tenant Finance balances and transactions");
+
+  await page
+    .locator('#life-navigation a[href="/private/modules/finance"]')
+    .click();
+  await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  await page.locator(".life-finance-tabs").getByRole("button", { name: "Overview" }).click();
+  await page.locator(".life-finance-balance").first().waitFor();
+  await page.locator(".life-finance-movement-list").waitFor();
+
+  await setTheme(page, "dark");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('.life-platform-shell[data-theme="dark"]').waitFor();
+  await selectWorkspace(page, financeWorkspace);
+  await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  pass("theme preference persists after refreshing a nested Finance route");
+
+  await page.locator("#life-workspace").selectOption(noFinanceWorkspace.id);
+  await page
+    .getByRole("heading", { name: "Module access denied", exact: true })
+    .waitFor();
+  await page.locator("#life-workspace").selectOption(financeWorkspace.id);
+  await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  pass("workspace changes revoke the current Finance route without entitlement");
+
+  const responsiveMetrics = [];
+  for (const theme of ["light", "dark"]) {
+    await setTheme(page, theme);
+    for (const viewport of viewportMatrix) {
+      await page.setViewportSize(viewport);
+      const row = await measureViewport(page, viewport, theme, diagnostics);
+      responsiveMetrics.push(row);
+
+      if (theme === "light" && viewport.width === 1920) {
+        await saveScreenshot(page, "p05b-finance-1920-light.png", viewport);
+      }
+      if (theme === "dark" && viewport.width === 1280) {
+        await saveScreenshot(page, "p05b-finance-1280-dark.png", viewport);
+      }
+      if (theme === "light" && viewport.width === 820) {
+        await saveScreenshot(page, "p05b-finance-820-light.png", viewport);
+      }
+      if (theme === "light" && viewport.width === 390) {
+        await saveScreenshot(page, "p05b-finance-390-light.png", viewport);
+      }
+    }
+  }
+
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await setTheme(page, "light");
+  await page.locator(".life-user-control__summary").click();
+  await page.locator(".life-user-control[open] .life-user-menu").waitFor({
+    state: "visible",
+  });
+  await saveScreenshot(page, "p05b-finance-1920-user-menu.png", {
+    width: 1920,
+    height: 1080,
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setTheme(page, "dark");
+  await page.locator(".life-menu-toggle").click();
+  await page.locator('.life-app-layout[data-navigation-open="true"]').waitFor();
+  assert.equal(
+    await page.locator(".life-sidebar").evaluate(
+      (element) => getComputedStyle(element).visibility === "visible",
+    ),
+    true,
+  );
+  await saveScreenshot(page, "p05b-finance-390-dark-drawer.png", {
+    width: 390,
+    height: 844,
+  });
+  await page.keyboard.press("Escape");
+  await page.locator('.life-app-layout[data-navigation-open="false"]').waitFor();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const resizeMetrics = await measureViewport(
+    page,
+    { width: 1280, height: 720 },
+    "dark",
+    diagnostics,
+  );
+  assert.equal(resizeMetrics.navigationMode, "desktop");
+  pass("responsive matrix, dynamic resizing, and mobile navigation work");
+
+  const sessionCookie = (await context.cookies(`${apiUrl}/auth/me`)).find(
+    (cookie) => cookie.httpOnly && /session/i.test(cookie.name),
+  );
+  assert.ok(sessionCookie, "Expected an HttpOnly synthetic session cookie");
+  const userMenu = page.locator(".life-user-control[open] .life-user-menu");
+  if (!(await userMenu.count())) {
+    await page.locator(".life-user-control__summary").click();
+  }
+  await userMenu.getByRole("button", { name: /log out/i }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+
+  const replay = await context.request.get(`${apiUrl}/auth/me`, {
+    headers: {
+      Cookie: `${sessionCookie.name}=${sessionCookie.value}`,
+    },
+  });
+  assert.equal(replay.status(), 401);
+  await goto(page, "/private");
+  await page.waitForURL((url) => url.pathname === "/login");
+  await goto(page, "/");
+  const publicStylesAfter = await page.evaluate(() => ({
+    lifeActive: document.body.classList.contains("life-active"),
+    animation: getComputedStyle(document.body).animationName,
+    cursor: getComputedStyle(document.body).cursor,
+  }));
+  assert.deepEqual(publicStylesAfter, publicStylesBefore);
+  pass("logout revokes the session and restores public portfolio styles");
+
+  await context.close();
+  return { financeWorkspace, responsiveMetrics };
+};
+
+const runMemberScenario = async () => {
+  const { context, page } = await createContext({ width: 1280, height: 800 });
+  await login(page, "finance-member@example.test");
+  const workspaces = await listWorkspaces(context);
+  assert.equal(workspaces.length, 1);
+  await goto(page, "/private/modules/finance");
+  await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  await page.locator(".life-finance").waitFor({ state: "visible" });
+  assert.equal(
+    await page.getByRole("button", { name: "Add account", exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "Add movement", exact: true }).count(),
+    0,
+  );
+  await context.close();
+  pass("Finance workspace member can read but does not see owner write controls");
+};
+
+const runNoMembershipScenario = async (financeWorkspaceId) => {
+  const { context, page } = await createContext({ width: 1280, height: 800 });
+  await login(page, "admin-no-workspace@example.test");
+  await page.getByText(/no active workspace/i).waitFor();
+  assert.deepEqual(await listWorkspaces(context), []);
+  await goto(page, "/private/modules/finance");
+  await page
+    .getByRole("heading", { name: "Module access denied", exact: true })
+    .waitFor();
+
+  const response = await context.request.get(
+    `${apiUrl}/life/v1/context?tenantId=${financeWorkspaceId}`,
+  );
+  assert.equal(response.status(), 403);
+  assert.equal((await response.json()).code, "TENANT_ACCESS_DENIED");
+  await context.close();
+  pass("global admin without membership receives no Finance access");
+};
+
+const runDevelopmentDesignLabScenario = async () => {
+  const { context, page } = await createContext({ width: 1280, height: 800 });
+  await login(page, "finance-owner@example.test");
+  const workspaces = await listWorkspaces(context);
+  await selectWorkspace(page, workspaceByName(workspaces, "Finance workspace"));
+  await goto(page, "/private/design-lab");
+  await page.getByRole("heading", { name: "Design Lab", exact: true }).waitFor();
+  await context.close();
+  pass("authenticated Design Lab remains available in development");
+};
+
+const checkDiagnostics = () => {
+  const pageErrors = browserDiagnostics.flatMap((entry) => entry.pageErrors);
+  const failedRequests = browserDiagnostics.flatMap(
+    (entry) => entry.failedRequests,
+  );
+  const unexpectedHttpErrors = browserDiagnostics.flatMap((entry) =>
+    entry.httpErrors.filter(
+      ({ path: responsePath, status }) =>
+        !(
+          (status === 401 &&
+            ["/api/auth/me", "/api/auth/logout"].includes(responsePath)) ||
+          (status === 403 &&
+            [
+              "/api/life/v1/context",
+              "/api/life/v1/finance/accounts",
+            ].includes(responsePath))
+        ),
+    ),
+  );
+  assert.deepEqual(pageErrors, [], "Unhandled browser JavaScript errors");
+  assert.deepEqual(failedRequests, [], "Failed browser network requests");
+  assert.deepEqual(unexpectedHttpErrors, [], "Unexpected HTTP error responses");
+  return {
+    pageErrors,
+    failedRequests,
+    cancelledRequests: browserDiagnostics.flatMap(
+      (entry) => entry.cancelledRequests,
+    ),
+    consoleErrorCount: browserDiagnostics.reduce(
+      (count, entry) => count + entry.consoleErrorCount,
+      0,
+    ),
+    consoleErrorSamples: browserDiagnostics.flatMap(
+      (entry) => entry.consoleErrorSamples,
+    ),
+    unexpectedHttpErrors,
+  };
+};
+
+const stopHarness = async () => {
+  if (!harnessProcess || harnessProcess.exitCode !== null) return;
+  harnessProcess.kill();
+  await new Promise((resolve) => {
+    harnessProcess.once("exit", resolve);
+    setTimeout(resolve, 10_000).unref();
+  });
+};
+
+const main = async () => {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Browser E2E must not run with NODE_ENV=production.");
+  }
+  if (process.env.P05B_TEST_PASSWORD.length < 12) {
+    throw new Error("P05B_TEST_PASSWORD must contain at least 12 characters.");
+  }
+  await mkdir(screenshotDirectory, { recursive: true });
+
+  harnessProcess = spawn(
+    process.execPath,
+    [path.join(scriptDirectory, "startLifeP05BBrowserHarness.js")],
+    {
+      cwd: projectRoot,
+      env: process.env,
+      stdio: "inherit",
+    },
+  );
+  await waitForHarness();
+  browser = await chromium.launch({ executablePath: chromePath, headless: true });
+
+  const { financeWorkspace, responsiveMetrics } = await runOwnerScenario();
+  await runMemberScenario();
+  await runNoMembershipScenario(financeWorkspace.id);
+  await runDevelopmentDesignLabScenario();
+  const diagnostics = checkDiagnostics();
+
+  console.log(`E2E_PASS=${passedChecks}`);
+  console.log("RESPONSIVE_MATRIX=" + JSON.stringify(responsiveMetrics));
+  console.log("BROWSER_DIAGNOSTICS=" + JSON.stringify(diagnostics));
+  console.log(
+    "SCREENSHOTS=" +
+      JSON.stringify([
+        "p05b-finance-1920-light.png",
+        "p05b-finance-1280-dark.png",
+        "p05b-finance-820-light.png",
+        "p05b-finance-390-light.png",
+        "p05b-finance-390-dark-drawer.png",
+        "p05b-finance-1920-user-menu.png",
+      ]),
+  );
+};
+
+try {
+  await main();
+} finally {
+  await browser?.close();
+  await stopHarness();
+}

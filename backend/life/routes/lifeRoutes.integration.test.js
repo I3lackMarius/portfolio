@@ -199,9 +199,9 @@ test('context validates selection and returns server-derived modules and members
       {
         key: 'finance',
         name: 'Finance',
-        implemented: false,
+        implemented: true,
         entitled: true,
-        available: false,
+        available: true,
       },
       {
         key: 'productivity',

@@ -1,0 +1,53 @@
+import mongoose, { Schema } from 'mongoose';
+
+const financeAuditSchema = new Schema(
+  {
+    tenantId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Tenant',
+      required: true,
+      index: true,
+    },
+    actorUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    entityType: {
+      type: String,
+      enum: ['account', 'category', 'transaction', 'transfer'],
+      required: true,
+    },
+    entityId: { type: String, required: true },
+    action: {
+      type: String,
+      enum: [
+        'created',
+        'updated',
+        'archived',
+        'restored',
+        'reversed',
+      ],
+      required: true,
+    },
+    changes: [
+      {
+        field: { type: String, required: true },
+        before: { type: Schema.Types.Mixed },
+        after: { type: Schema.Types.Mixed },
+      },
+    ],
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+financeAuditSchema.index({
+  tenantId: 1,
+  entityType: 1,
+  entityId: 1,
+  createdAt: -1,
+});
+
+export default
+  mongoose.models.FinanceAudit ||
+  mongoose.model('FinanceAudit', financeAuditSchema);

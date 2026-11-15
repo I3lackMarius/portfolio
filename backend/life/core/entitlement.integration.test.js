@@ -106,7 +106,7 @@ test('schema and service reject unknown module keys', async () => {
   );
 });
 
-test('an active Finance entitlement does not enable the unimplemented module', async () => {
+test('an active Finance entitlement enables the implemented module', async () => {
   const tenant = await tenantService.createSharedTenant('Finance only');
   const userId = new mongoose.Types.ObjectId();
   await membershipService.createMembership(userId, tenant._id, 'member');
@@ -117,11 +117,8 @@ test('an active Finance entitlement does not enable the unimplemented module', a
     tenant._id,
     'finance',
   );
-  assert.deepEqual(result, {
-    allowed: false,
-    reason: 'unimplemented_module',
-  });
-  assert.equal(listModuleDefinitions()[0].implemented, false);
+  assert.equal(result.allowed, true);
+  assert.equal(listModuleDefinitions()[0].implemented, true);
 });
 
 test('membership and entitlement lookups remain isolated between tenants', async () => {

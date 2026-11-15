@@ -1,0 +1,368 @@
+.life-finance {
+  display: grid;
+  min-width: 0;
+  gap: 22px;
+}
+
+.life-finance__header,
+.life-finance__section-heading,
+.life-finance-account__heading,
+.life-finance-account__footer {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.life-finance__header h1 {
+  margin: 0;
+}
+
+.life-finance__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.life-finance-tabs {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--life-line);
+}
+
+.life-finance-tabs button {
+  flex: 0 0 auto;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 12px 16px;
+  background: transparent;
+  color: var(--life-muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.life-finance-tabs button:hover,
+.life-finance-tabs button.is-active {
+  border-bottom-color: var(--life-module-accent);
+  color: var(--life-ink);
+}
+
+.life-finance__balance-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+
+.life-finance-balance {
+  display: grid;
+  min-width: 0;
+  min-height: 176px;
+  align-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  border-radius: 18px;
+  padding: 22px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, #ffffff44, transparent 65%),
+    linear-gradient(135deg, var(--life-module-accent), #166c7a);
+  color: #ffffff;
+  box-shadow: var(--life-shadow);
+}
+
+.life-finance-balance__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.life-finance-balance strong {
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  line-height: 1.15;
+}
+
+.life-finance-balance small {
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.life-finance__section-heading {
+  margin-bottom: 14px;
+}
+
+.life-finance__section-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.life-finance__section-heading p {
+  margin: 5px 0 0;
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-finance__metrics {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.life-finance__currency-metrics {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.life-finance__currency-metrics .life-metric__value {
+  overflow-wrap: anywhere;
+  font-size: clamp(1.1rem, 2vw, 1.65rem);
+}
+
+.life-finance__overview-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.2fr) minmax(270px, 0.8fr);
+  gap: 16px;
+}
+
+.life-finance-panel,
+.life-finance-account {
+  min-width: 0;
+  border: 1px solid var(--life-line);
+  border-radius: 17px;
+  padding: 20px;
+  background: var(--life-surface);
+  box-shadow: var(--life-shadow);
+}
+
+.life-finance-panel > p {
+  color: var(--life-muted);
+}
+
+.life-finance__empty {
+  display: grid;
+  min-height: 76px;
+  place-items: center;
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--life-subtle);
+  color: var(--life-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.life-finance-category-list,
+.life-finance-movement-list {
+  display: grid;
+  min-width: 0;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.life-finance-category-list li,
+.life-finance-movement-list li {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  border-bottom: 1px solid var(--life-line);
+  padding: 13px 0;
+}
+
+.life-finance-category-list li:last-child,
+.life-finance-movement-list li:last-child {
+  border-bottom: 0;
+}
+
+.life-finance-category-list li > span,
+.life-finance-movement-list li > div:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.life-finance-category-list small,
+.life-finance-movement-list small {
+  color: var(--life-muted);
+  font-size: 11px;
+}
+
+.life-finance-movement-list li > div:first-child strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.life-finance-amount--negative {
+  color: var(--life-danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.life-finance-amount--positive {
+  color: var(--life-success);
+  font-variant-numeric: tabular-nums;
+}
+
+.life-finance-movement-list__actions,
+.life-finance-table-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 12px;
+}
+
+.life-finance-movement-list__actions button,
+.life-finance-table-actions button {
+  border: 0;
+  padding: 3px 0;
+  background: transparent;
+  color: var(--life-module-accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.life-finance-account-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px;
+}
+
+.life-finance-account {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  border-top: 3px solid var(--life-module-accent);
+}
+
+.life-finance-account__heading h3,
+.life-finance-account__heading p {
+  margin: 0;
+}
+
+.life-finance-account__heading p,
+.life-finance-account__footer,
+.life-finance-account small {
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-finance-account__currency {
+  border-radius: 7px;
+  padding: 5px 8px;
+  background: var(--life-module-soft);
+  color: var(--life-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.life-finance-account > strong {
+  overflow-wrap: anywhere;
+  font-size: 22px;
+}
+
+.life-finance-account__footer {
+  border-top: 1px solid var(--life-line);
+  padding-top: 8px;
+}
+
+.life-finance__notice,
+.life-finance-error {
+  border: 1px solid var(--life-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--life-module-soft);
+  color: var(--life-ink);
+}
+
+.life-finance__notice--error,
+.life-finance-error {
+  border-color: var(--life-danger);
+}
+
+.life-finance__notice code,
+.life-finance-error code {
+  overflow-wrap: anywhere;
+}
+
+.life-finance__muted {
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-finance__load-more {
+  margin-top: 14px;
+}
+
+.life-finance-form {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.life-finance-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.life-finance-modal {
+  width: min(100%, 540px);
+}
+
+.life-finance-table-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 760px) {
+  .life-finance__header,
+  .life-finance__section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .life-finance__header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .life-finance__currency-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .life-finance__overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .life-finance-panel,
+  .life-finance-account {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .life-finance__header-actions > .life-button {
+    flex: 1 1 100%;
+  }
+
+  .life-finance-tabs button {
+    padding-inline: 12px;
+  }
+
+  .life-finance-balance {
+    min-height: 154px;
+    padding: 18px;
+  }
+}

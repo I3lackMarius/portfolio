@@ -2,17 +2,18 @@ import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { ListGroup, WidgetCard } from "../../components/index.js";
 import { formatDateKey } from "../data/dates.js";
-import { formatMoney } from "../data/formatMoney.js";
+import { formatFinanceMoney } from "../../finance/financeFormatting.js";
 import { WidgetDataState } from "../WidgetDataState.jsx";
 import { widgetDataPropType } from "../propTypes.js";
 
 const formatTransactionAmount = (transaction, locale) => {
   const absoluteAmount = Math.abs(transaction.amountMinor);
-  const amount = formatMoney(
-    { amountMinor: absoluteAmount, currency: transaction.currency },
+  const amount = formatFinanceMoney(
+    absoluteAmount,
+    transaction.currency,
     locale,
   );
-  return `${transaction.direction === "income" ? "+" : "−"}${amount}`;
+  return `${transaction.amountMinor >= 0 ? "+" : "−"}${amount}`;
 };
 
 export const LatestTransactionsWidget = ({

@@ -2,7 +2,7 @@ const modules = Object.freeze({
   finance: Object.freeze({
     key: 'finance',
     name: 'Finance',
-    implemented: false,
+    implemented: true,
   }),
   productivity: Object.freeze({
     key: 'productivity',

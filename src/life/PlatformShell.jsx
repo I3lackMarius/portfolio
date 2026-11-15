@@ -12,6 +12,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useLife } from "./LifeProvider.jsx";
 import { LifeShell, ThemeToggleButton, useTheme } from "./ThemeProvider.jsx";
 import { Button, ModuleTheme, StatusBadge } from "./components/index.js";
+import { FinancePage } from "./finance/FinancePage.jsx";
 import "./life.css";
 
 const messages = {
@@ -461,6 +462,10 @@ export const ModulePage = () => {
         </ModuleTheme>
       </section>
     );
+  }
+
+  if (moduleKey === "finance") {
+    return <FinancePage key={selectedTenantId} />;
   }
 
   return (

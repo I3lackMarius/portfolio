@@ -1,0 +1,164 @@
+import mongoose from 'mongoose';
+import FinanceTransaction from '../models/financeTransactionSchema.js';
+import { requireTenantId } from '../financeErrors.js';
+
+const withSession = (query, session) =>
+  session ? query.session(session) : query;
+
+export const financeTransactionRepository = {
+  create(data, session) {
+    requireTenantId(data.tenantId);
+    return FinanceTransaction.create([data], { session }).then(
+      ([transaction]) => transaction,
+    );
+  },
+
+  findByTenantAndId(tenantId, transactionId, { session } = {}) {
+    const tenant = requireTenantId(tenantId);
+    if (!mongoose.isValidObjectId(transactionId)) return Promise.resolve(null);
+    return withSession(
+      FinanceTransaction.findOne({
+        _id: transactionId,
+        tenantId: tenant,
+      }),
+      session,
+    );
+  },
+
+  findByTenantAndIdempotencyKey(tenantId, keyHash, { session } = {}) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.findOne({
+        tenantId: tenant,
+        idempotencyKeyHash: keyHash,
+      }),
+      session,
+    );
+  },
+
+  findReversalForTransaction(tenantId, transactionId, { session } = {}) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.findOne({
+        tenantId: tenant,
+        reversalOfTransactionId: transactionId,
+      }),
+      session,
+    );
+  },
+
+  findReversalsByTenantAndTransfer(tenantId, transferId, { session } = {}) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.find({
+        tenantId: tenant,
+        transferId,
+        transferRole: {
+          $in: ['reversal_source', 'reversal_destination', 'reversal_fee'],
+        },
+      }).sort({ _id: 1 }),
+      session,
+    );
+  },
+
+  listByTenant(tenantId, filters, { session } = {}) {
+    const tenant = requireTenantId(tenantId);
+    const queryFilter = {
+      tenantId: tenant,
+      ...(filters.accountId ? { accountId: filters.accountId } : {}),
+      ...(filters.from || filters.to
+        ? {
+            bookingDate: {
+              ...(filters.from ? { $gte: filters.from } : {}),
+              ...(filters.to ? { $lte: filters.to } : {}),
+            },
+          }
+        : {}),
+      ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
+      ...(filters.cashflowKind
+        ? { cashflowKind: filters.cashflowKind }
+        : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.transferId ? { transferId: filters.transferId } : {}),
+    };
+
+    if (filters.cursor) {
+      queryFilter.$or = [
+        { bookingDate: { $lt: filters.cursor.bookingDate } },
+        {
+          bookingDate: filters.cursor.bookingDate,
+          _id: { $lt: filters.cursor.id },
+        },
+      ];
+    }
+
+    return withSession(
+      FinanceTransaction.find(queryFilter)
+        .sort({ bookingDate: -1, _id: -1 })
+        .limit(filters.limit + 1),
+      session,
+    );
+  },
+
+  countByTenant(tenantId, filters = {}) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.countDocuments({
+      tenantId: tenant,
+      ...(filters.accountId ? { accountId: filters.accountId } : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+    });
+  },
+
+  findBookedForAccountAfter(tenantId, accountId, fromDate, toDate) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.find({
+      tenantId: tenant,
+      accountId,
+      status: { $in: ['booked', 'reversed'] },
+      bookingDate: {
+        $gte: fromDate,
+        ...(toDate ? { $lte: toDate } : {}),
+      },
+    })
+      .select('amountMinor')
+      .lean()
+      .cursor();
+  },
+
+  findCashflowByTenant(tenantId, { from, to }) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.find({
+      tenantId: tenant,
+      status: { $in: ['booked', 'reversed'] },
+      cashflowKind: { $in: ['income', 'expense'] },
+      bookingDate: { $gte: from, $lte: to },
+    })
+      .select(
+        'accountId amountMinor currency bookingDate description categoryId cashflowKind cashflowMinor transferId transferRole createdAt',
+      )
+      .sort({ bookingDate: -1, _id: -1 })
+      .lean()
+      .cursor();
+  },
+
+  findLatestByTenant(tenantId, limit) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.find({
+      tenantId: tenant,
+      status: 'booked',
+    })
+      .sort({ bookingDate: -1, _id: -1 })
+      .limit(limit)
+      .lean();
+  },
+
+  aggregateByTenant(tenantId, pipeline) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.aggregate([
+      { $match: { tenantId: tenant } },
+      ...pipeline,
+    ]);
+  },
+};
+
+export { FinanceTransaction };

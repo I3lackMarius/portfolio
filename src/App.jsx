@@ -203,7 +203,9 @@ const App = () => {
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<PrivateNotFoundPage />} />
             </Route>
-            <Route path="design-lab" element={<DesignLabRoute />} />
+            {import.meta.env.DEV && (
+              <Route path="design-lab" element={<DesignLabRoute />} />
+            )}
           </Route>
           <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<PortfolioPage />} />

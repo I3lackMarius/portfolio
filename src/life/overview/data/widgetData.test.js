@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   getDailyQuote,
+  getFinanceOverviewData,
   getGoalProgress,
   getRuntimeOverviewData,
 } from "./widgetData.js";
@@ -22,6 +23,76 @@ test("runtime adapters expose unavailable states instead of demo values", () => 
   assert.equal(data["daily-quote"].status, "ready");
   assert.equal("amountMinor" in data["finance-balance"], false);
   assert.equal("items" in data["latest-transactions"], false);
+});
+
+test("Finance Overview keeps currencies separate and uses live signed movements", () => {
+  const data = getFinanceOverviewData(
+    {
+      balancesByCurrency: [
+        {
+          currency: "EUR",
+          amountMinor: 12345,
+          status: "available",
+          availableAccounts: 1,
+          unavailableAccounts: 0,
+        },
+        {
+          currency: "USD",
+          status: "unavailable",
+          availableAccounts: 0,
+          unavailableAccounts: 1,
+        },
+      ],
+      latestTransactions: [
+        {
+          id: "expense",
+          description: "Groceries",
+          amountMinor: -2599,
+          currency: "EUR",
+          bookingDate: "2026-11-15",
+          categoryName: "Food",
+          cashflowKind: "expense",
+          cashflowMinor: 2599,
+        },
+        {
+          id: "transfer",
+          description: "Transfer from another account",
+          amountMinor: 5000,
+          currency: "EUR",
+          bookingDate: "2026-11-14",
+          cashflowKind: null,
+          cashflowMinor: 0,
+          transferRole: "destination",
+        },
+        {
+          id: "income-reversal",
+          description: "Reversal",
+          amountMinor: -1000,
+          currency: "EUR",
+          bookingDate: "2026-11-13",
+          cashflowKind: "income",
+          cashflowMinor: -1000,
+        },
+      ],
+    },
+    "en-GB",
+  );
+
+  assert.deepEqual(
+    data["finance-balance"].balances.map(({ currency, amountMinor }) => ({
+      currency,
+      amountMinor,
+    })),
+    [
+      { currency: "EUR", amountMinor: 12345 },
+      { currency: "USD", amountMinor: undefined },
+    ],
+  );
+  assert.equal("money" in data["finance-balance"], false);
+  assert.equal(data["latest-transactions"].transactions[0].direction, "expense");
+  assert.equal(data["latest-transactions"].transactions[0].date, "2026-11-15");
+  assert.equal(data["latest-transactions"].transactions[1].direction, "transfer");
+  assert.equal(data["latest-transactions"].transactions[2].direction, "expense");
 });
 
 test("goal progress handles missing, zero, negative and exceeded targets", () => {

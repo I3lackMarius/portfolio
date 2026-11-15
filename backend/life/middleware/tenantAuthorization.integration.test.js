@@ -179,7 +179,7 @@ test('denies suspended membership and suspended tenant contexts', async () => {
   assert.equal((await getTenant(tenant._id, userId)).status, 403);
 });
 
-test('requires an active entitlement and denies the unimplemented Finance module', async () => {
+test('allows an active Finance entitlement for an implemented module', async () => {
   const tenant = await tenantService.createSharedTenant('Finance tenant');
   const userId = new mongoose.Types.ObjectId();
   await membershipRepository.create({
@@ -193,12 +193,22 @@ test('requires an active entitlement and denies the unimplemented Finance module
   });
 
   const response = await getTenant(tenant._id, userId, '/finance');
-  assert.equal(response.status, 403);
-  assert.deepEqual(await response.json(), {
-    success: false,
-    code: 'MODULE_ACCESS_DENIED',
-    details: 'unimplemented_module',
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { allowed: true });
+});
+
+test('denies Finance access when the tenant has no active entitlement', async () => {
+  const tenant = await tenantService.createSharedTenant('No Finance entitlement');
+  const userId = new mongoose.Types.ObjectId();
+  await membershipRepository.create({
+    userId,
+    tenantId: tenant._id,
+    role: 'member',
   });
+
+  const response = await getTenant(tenant._id, userId, '/finance');
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).code, 'MODULE_ACCESS_DENIED');
 });
 
 test('forwards membership resolution failures to Express error handling', async () => {

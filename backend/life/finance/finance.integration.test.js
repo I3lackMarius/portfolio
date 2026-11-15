@@ -1,0 +1,675 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import test, { after, before, beforeEach } from 'node:test';
+import { tenantService } from '../core/tenantService.js';
+import { membershipRepository } from '../core/membershipRepository.js';
+import { entitlementRepository } from '../core/entitlementRepository.js';
+import { financeTransactionRepository } from './repositories/financeTransactionRepository.js';
+
+const origin = 'http://localhost:5173';
+const password = 'Synthetic-Finance-Test-Password-2026';
+let app;
+let User;
+let Session;
+let Tenant;
+let Membership;
+let Entitlement;
+let FinanceAccount;
+let FinanceAudit;
+let FinanceCategory;
+let FinanceTransaction;
+let FinanceTransfer;
+let mongo;
+let server;
+let baseUrl;
+let owner;
+let member;
+let outsider;
+let noFinanceUser;
+let tenant;
+let noFinanceTenant;
+
+const getCsrf = async () => {
+  const response = await fetch(`${baseUrl}/api/auth/csrf`, {
+    headers: { Origin: origin },
+  });
+  assert.equal(response.status, 200);
+  const { csrfToken } = await response.json();
+  const cookie = response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith('portfolio_csrf='))
+    .split(';', 1)[0];
+  return { csrfToken, cookie };
+};
+
+const authenticate = async (email) => {
+  const csrf = await getCsrf();
+  const response = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      'Content-Type': 'application/json',
+      Cookie: csrf.cookie,
+      'X-CSRF-Token': csrf.csrfToken,
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(response.status, 200);
+  const sessionCookie = response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith('portfolio_session='))
+    .split(';', 1)[0];
+  return {
+    cookie: `${sessionCookie}; ${csrf.cookie}`,
+    csrfToken: csrf.csrfToken,
+  };
+};
+
+const request = (
+  auth,
+  path,
+  { method = 'GET', body, key, tenantId = tenant?._id } = {},
+) => {
+  const url = new URL(`${baseUrl}/api/life/v1/finance${path}`);
+  if (tenantId) url.searchParams.set('tenantId', String(tenantId));
+  return fetch(url, {
+    method,
+    headers: {
+      Origin: origin,
+      Cookie: auth.cookie,
+      ...(method === 'GET'
+        ? {}
+        : {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': auth.csrfToken,
+          }),
+      ...(key ? { 'Idempotency-Key': key } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+};
+
+const readJson = async (response) => response.json();
+
+const createAccount = async (auth, input, key) =>
+  request(auth, '/accounts', {
+    method: 'POST',
+    body: input,
+    key,
+  });
+
+before(
+  async () => {
+    mongo = await MongoMemoryReplSet.create({
+      binary: { version: '7.0.14' },
+      replSet: { count: 1 },
+      instanceOpts: [{ dbName: 'life2_p05b_finance_test' }],
+    });
+    await mongoose.connect(mongo.getUri());
+
+    [
+      User,
+      Session,
+      Tenant,
+      Membership,
+      Entitlement,
+      FinanceAccount,
+      FinanceAudit,
+      FinanceCategory,
+      FinanceTransaction,
+      FinanceTransfer,
+    ] = await Promise.all([
+      import('../../models/User.js').then((module) => module.default),
+      import('../../models/Session.js').then((module) => module.default),
+      import('../core/tenantRepository.js').then((module) => module.Tenant),
+      import('../core/membershipRepository.js').then(
+        (module) => module.Membership,
+      ),
+      import('../core/entitlementRepository.js').then(
+        (module) => module.Entitlement,
+      ),
+      import('./models/financeAccountSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeAuditSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeCategorySchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeTransactionSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeTransferSchema.js').then(
+        (module) => module.default,
+      ),
+    ]);
+    app = (await import('../../app.js')).default;
+    await Promise.all(
+      [
+        User,
+        Session,
+        Tenant,
+        Membership,
+        Entitlement,
+        FinanceAccount,
+        FinanceAudit,
+        FinanceCategory,
+        FinanceTransaction,
+        FinanceTransfer,
+      ].map((model) => model.init()),
+    );
+
+    server = createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+  },
+  { timeout: 180_000 },
+);
+
+beforeEach(async () => {
+  await Promise.all([
+    User.deleteMany({}),
+    Session.deleteMany({}),
+    Tenant.deleteMany({}),
+    Membership.deleteMany({}),
+    Entitlement.deleteMany({}),
+    FinanceAccount.deleteMany({}),
+    FinanceAudit.deleteMany({}),
+    FinanceCategory.deleteMany({}),
+    FinanceTransaction.deleteMany({}),
+    FinanceTransfer.deleteMany({}),
+  ]);
+  owner = await User.create({
+    name: 'Synthetic Finance Owner',
+    email: 'finance-owner@example.test',
+    password,
+  });
+  member = await User.create({
+    name: 'Synthetic Finance Member',
+    email: 'finance-member@example.test',
+    password,
+  });
+  outsider = await User.create({
+    name: 'Synthetic Admin Without Membership',
+    email: 'finance-outsider@example.test',
+    password,
+    isAdmin: true,
+  });
+  noFinanceUser = await User.create({
+    name: 'Synthetic Workspace Without Finance',
+    email: 'no-finance@example.test',
+    password,
+  });
+
+  tenant = await tenantService.createSharedTenant('Synthetic Finance Workspace');
+  await membershipRepository.create({
+    userId: owner._id,
+    tenantId: tenant._id,
+    role: 'owner',
+  });
+  await membershipRepository.create({
+    userId: member._id,
+    tenantId: tenant._id,
+    role: 'member',
+  });
+  await entitlementRepository.create({
+    tenantId: tenant._id,
+    moduleKey: 'finance',
+  });
+
+  noFinanceTenant = await tenantService.createSharedTenant(
+    'Synthetic Non-Finance Workspace',
+  );
+  await membershipRepository.create({
+    userId: noFinanceUser._id,
+    tenantId: noFinanceTenant._id,
+    role: 'owner',
+  });
+});
+
+after(
+  async () => {
+    if (server?.listening) {
+      await new Promise((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+    await mongoose.disconnect();
+    await mongo?.stop();
+  },
+  { timeout: 30_000 },
+);
+
+test('Finance requires active tenant membership and entitlement; members are read-only', async () => {
+  const memberAuth = await authenticate(member.email);
+  const ownerAuth = await authenticate(owner.email);
+  const outsiderAuth = await authenticate(outsider.email);
+  const noFinanceAuth = await authenticate(noFinanceUser.email);
+
+  assert.equal(
+    (await request(outsiderAuth, '/accounts')).status,
+    403,
+  );
+  assert.equal(
+    (await request(noFinanceAuth, '/accounts', {
+      tenantId: noFinanceTenant._id,
+    })).status,
+    403,
+  );
+  const memberList = await request(memberAuth, '/accounts');
+  assert.equal(memberList.status, 200);
+  assert.deepEqual(await readJson(memberList), []);
+
+  const forbiddenWrite = await createAccount(
+    memberAuth,
+    { name: 'Should not exist', type: 'checking', currency: 'EUR' },
+    'member-account-creation-001',
+  );
+  assert.equal(forbiddenWrite.status, 403);
+  assert.equal((await readJson(forbiddenWrite)).code, 'FINANCE_OWNER_REQUIRED');
+
+  const ownerList = await request(ownerAuth, '/accounts');
+  assert.equal(ownerList.status, 200);
+  const wrongTenant = await request(ownerAuth, '/accounts', {
+    tenantId: noFinanceTenant._id,
+  });
+  assert.equal(wrongTenant.status, 403);
+});
+
+test('account balances stay unavailable without an opening balance and keep currencies separate', async () => {
+  const auth = await authenticate(owner.email);
+  const eurResponse = await createAccount(
+    auth,
+    {
+      name: 'Everyday EUR',
+      type: 'checking',
+      currency: 'EUR',
+      openingBalance: '1000.00',
+      openingDate: '2026-11-01',
+    },
+    'eur-account-create-0001',
+  );
+  const eur = await readJson(eurResponse);
+  assert.equal(eurResponse.status, 201);
+  assert.equal(eur.openingBalanceMinor, 100000);
+
+  const usdResponse = await createAccount(
+    auth,
+    {
+      name: 'Savings USD',
+      type: 'savings',
+      currency: 'USD',
+      openingBalance: '250.00',
+      openingDate: '2026-11-01',
+    },
+    'usd-account-create-0001',
+  );
+  const usd = await readJson(usdResponse);
+  assert.equal(usdResponse.status, 201);
+  assert.equal(usd.openingBalanceMinor, 25000);
+  const unavailableUsdResponse = await createAccount(
+    auth,
+    { name: 'Unseeded USD Card', type: 'payment_card', currency: 'USD' },
+    'usd-unavailable-account-01',
+  );
+  const unavailableUsd = await readJson(unavailableUsdResponse);
+  assert.equal(unavailableUsdResponse.status, 201);
+  assert.equal('openingBalanceMinor' in unavailableUsd, false);
+
+  const summaryResponse = await request(
+    auth,
+    '/summary?asOf=2026-11-15',
+  );
+  assert.equal(summaryResponse.status, 200);
+  const summary = await readJson(summaryResponse);
+  assert.deepEqual(
+    summary.balancesByCurrency.map(({ currency, status, amountMinor }) => ({
+      currency,
+      status,
+      amountMinor,
+    })),
+    [
+      { currency: 'EUR', status: 'available', amountMinor: 100000 },
+      { currency: 'USD', status: 'partial', amountMinor: 25000 },
+    ],
+  );
+  assert.equal(
+    summary.accounts.find((account) => account.accountId === unavailableUsd.id)
+      .balance.reason,
+    'opening_balance_required',
+  );
+});
+
+test('manual ledger entries, corrections and reversals are exact, audited and idempotent', async () => {
+  const auth = await authenticate(owner.email);
+  const accountResponse = await createAccount(
+    auth,
+    {
+      name: 'Main account',
+      type: 'checking',
+      currency: 'EUR',
+      openingBalance: '1000.00',
+      openingDate: '2026-11-01',
+    },
+    'ledger-account-create-001',
+  );
+  const account = await readJson(accountResponse);
+
+  const incomeInput = {
+    accountId: account.id,
+    amount: '250.50',
+    kind: 'income',
+    description: 'Monthly pay',
+    bookingDate: '2026-11-10',
+    categoryId: 'system:salary',
+  };
+  const incomeResponse = await request(auth, '/transactions', {
+    method: 'POST',
+    body: incomeInput,
+    key: 'ledger-income-create-001',
+  });
+  assert.equal(incomeResponse.status, 201);
+  const income = await readJson(incomeResponse);
+  assert.equal(income.amountMinor, 25050);
+
+  const replay = await request(auth, '/transactions', {
+    method: 'POST',
+    body: incomeInput,
+    key: 'ledger-income-create-001',
+  });
+  assert.equal((await readJson(replay)).id, income.id);
+  const reusedKey = await request(auth, '/transactions', {
+    method: 'POST',
+    body: { ...incomeInput, amount: '250.51' },
+    key: 'ledger-income-create-001',
+  });
+  assert.equal(reusedKey.status, 409);
+  assert.equal((await readJson(reusedKey)).code, 'IDEMPOTENCY_KEY_REUSED');
+
+  const expenseResponse = await request(auth, '/transactions', {
+    method: 'POST',
+    body: {
+      accountId: account.id,
+      amount: '35.25',
+      kind: 'expense',
+      description: 'Groceries',
+      bookingDate: '2026-11-12',
+      categoryId: 'system:food',
+    },
+    key: 'ledger-expense-create-001',
+  });
+  assert.equal(expenseResponse.status, 201);
+  const expense = await readJson(expenseResponse);
+  assert.equal(expense.amountMinor, -3525);
+
+  const invalidPrecision = await request(auth, '/transactions', {
+    method: 'POST',
+    body: {
+      accountId: account.id,
+      amount: '12.345',
+      kind: 'expense',
+      description: 'Invalid precision',
+      bookingDate: '2026-11-12',
+    },
+    key: 'ledger-invalid-precision-001',
+  });
+  assert.equal(invalidPrecision.status, 400);
+
+  const correctionResponse = await request(
+    auth,
+    `/transactions/${expense.id}/correct`,
+    {
+      method: 'POST',
+      body: {
+        amount: '32.25',
+        kind: 'expense',
+        description: 'Corrected groceries',
+        bookingDate: '2026-11-13',
+        categoryId: 'system:food',
+      },
+      key: 'ledger-correction-0001',
+    },
+  );
+  assert.equal(correctionResponse.status, 201);
+  const correction = await readJson(correctionResponse);
+  assert.equal(correction.reversal.amountMinor, 3525);
+  assert.equal(correction.corrected.amountMinor, -3225);
+  const correctionReplay = await request(
+    auth,
+    `/transactions/${expense.id}/correct`,
+    {
+      method: 'POST',
+      body: {
+        amount: '32.25',
+        kind: 'expense',
+        description: 'Corrected groceries',
+        bookingDate: '2026-11-13',
+        categoryId: 'system:food',
+      },
+      key: 'ledger-correction-0001',
+    },
+  );
+  assert.equal((await readJson(correctionReplay)).corrected.id, correction.corrected.id);
+
+  const summaryResponse = await request(
+    auth,
+    '/summary?asOf=2026-11-15',
+  );
+  const summary = await readJson(summaryResponse);
+  assert.equal(summary.accounts[0].balance.amountMinor, 121825);
+  assert.equal(summary.cashflow[0].incomeMinor, 25050);
+  assert.equal(summary.cashflow[0].expenseMinor, 3225);
+
+  const reverseResponse = await request(
+    auth,
+    `/transactions/${income.id}/reverse`,
+    {
+      method: 'POST',
+      body: { bookingDate: '2026-11-15' },
+      key: 'ledger-reversal-0001',
+    },
+  );
+  assert.equal(reverseResponse.status, 201);
+  const reversal = await readJson(reverseResponse);
+  assert.equal(reversal.reversal.amountMinor, -25050);
+  const reverseReplay = await request(
+    auth,
+    `/transactions/${income.id}/reverse`,
+    {
+      method: 'POST',
+      body: { bookingDate: '2026-11-15' },
+      key: 'ledger-reversal-0001',
+    },
+  );
+  assert.equal(
+    (await readJson(reverseReplay)).reversal.id,
+    reversal.reversal.id,
+  );
+
+  const auditCount = await FinanceAudit.countDocuments({ tenantId: tenant._id });
+  assert.ok(auditCount >= 7);
+});
+
+test('transfers write both legs atomically, prevent mixed-currency totals and reverse once', async () => {
+  const auth = await authenticate(owner.email);
+  const source = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Source EUR',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '500.00',
+        openingDate: '2026-11-01',
+      },
+      'transfer-source-account-01',
+    ),
+  );
+  const destination = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Destination EUR',
+        type: 'savings',
+        currency: 'EUR',
+        openingBalance: '50.00',
+        openingDate: '2026-11-01',
+      },
+      'transfer-destination-account-01',
+    ),
+  );
+  const transferInput = {
+    sourceAccountId: source.id,
+    destinationAccountId: destination.id,
+    sourceAmount: '100.00',
+    destinationAmount: '100.00',
+    feeAmount: '1.50',
+    feeTreatment: 'separate',
+    bookingDate: '2026-11-15',
+  };
+
+  const [first, concurrentReplay] = await Promise.all([
+    request(auth, '/transfers', {
+      method: 'POST',
+      body: transferInput,
+      key: 'transfer-idempotency-key-001',
+    }),
+    request(auth, '/transfers', {
+      method: 'POST',
+      body: transferInput,
+      key: 'transfer-idempotency-key-001',
+    }),
+  ]);
+  assert.equal(first.status, 201);
+  assert.equal(concurrentReplay.status, 201);
+  const created = await readJson(first);
+  const replay = await readJson(concurrentReplay);
+  assert.equal(created.id, replay.id);
+  assert.equal(
+    await FinanceTransaction.countDocuments({
+      tenantId: tenant._id,
+      transferId: created.id,
+    }),
+    3,
+  );
+
+  const invalidSameCurrency = await request(auth, '/transfers', {
+    method: 'POST',
+    body: { ...transferInput, destinationAmount: '99.00' },
+    key: 'transfer-invalid-same-currency-001',
+  });
+  assert.equal(invalidSameCurrency.status, 400);
+  assert.equal(
+    (await readJson(invalidSameCurrency)).code,
+    'FINANCE_SAME_CURRENCY_TRANSFER_MISMATCH',
+  );
+
+  const response = await request(
+    auth,
+    `/transfers/${created.id}/reverse`,
+    {
+      method: 'POST',
+      body: { bookingDate: '2026-11-16' },
+      key: 'transfer-reversal-idempotency-001',
+    },
+  );
+  assert.equal(response.status, 201);
+  const reversed = await readJson(response);
+  assert.equal(reversed.transfer.status, 'reversed');
+  assert.equal(reversed.reversals.length, 3);
+
+  const replayResponse = await request(
+    auth,
+    `/transfers/${created.id}/reverse`,
+    {
+      method: 'POST',
+      body: { bookingDate: '2026-11-16' },
+      key: 'transfer-reversal-idempotency-001',
+    },
+  );
+  assert.equal(replayResponse.status, 201);
+  assert.equal(
+    (await readJson(replayResponse)).reversals.length,
+    3,
+  );
+
+  const transfer = await FinanceTransfer.findById(created.id).lean();
+  assert.equal(transfer.status, 'reversed');
+  assert.equal(
+    await FinanceTransaction.countDocuments({
+      tenantId: tenant._id,
+      transferId: created.id,
+      status: 'booked',
+    }),
+    3,
+  );
+});
+
+test('a failed transfer leg rolls back its transfer and first ledger leg', async () => {
+  const auth = await authenticate(owner.email);
+  const source = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Rollback source',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '100.00',
+        openingDate: '2026-11-01',
+      },
+      'rollback-source-account-1',
+    ),
+  );
+  const destination = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Rollback destination',
+        type: 'savings',
+        currency: 'EUR',
+        openingBalance: '0.00',
+        openingDate: '2026-11-01',
+      },
+      'rollback-destination-account',
+    ),
+  );
+  const originalCreate = financeTransactionRepository.create;
+  let createCount = 0;
+  financeTransactionRepository.create = (...args) => {
+    createCount += 1;
+    if (createCount === 2) {
+      throw new Error('Synthetic second-leg failure');
+    }
+    return originalCreate(...args);
+  };
+
+  try {
+    const response = await request(auth, '/transfers', {
+      method: 'POST',
+      body: {
+        sourceAccountId: source.id,
+        destinationAccountId: destination.id,
+        sourceAmount: '20.00',
+        destinationAmount: '20.00',
+        bookingDate: '2026-11-15',
+      },
+      key: 'rollback-transfer-idempotency',
+    });
+    assert.equal(response.status, 500);
+  } finally {
+    financeTransactionRepository.create = originalCreate;
+  }
+
+  assert.equal(await FinanceTransfer.countDocuments({ tenantId: tenant._id }), 0);
+  assert.equal(
+    await FinanceTransaction.countDocuments({ tenantId: tenant._id }),
+    0,
+  );
+  assert.equal(await FinanceAudit.countDocuments({ tenantId: tenant._id }), 2);
+});

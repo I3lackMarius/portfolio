@@ -284,6 +284,18 @@
   overflow-wrap: anywhere;
 }
 
+.life-overview-bankcard__balances {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 4px;
+}
+
+.life-overview-bankcard__balances .life-overview-bankcard__balance {
+  min-height: 36px;
+  margin: 0 -14px;
+}
+
 .life-overview-bankcard .life-overview-preview-note {
   position: relative;
   z-index: 2;
@@ -437,6 +449,10 @@
 
 .life-overview-transaction__amount--income {
   color: var(--life-success);
+}
+
+.life-overview-transaction__amount--transfer {
+  color: var(--life-muted);
 }
 
 .life-overview-calendar__actions {
