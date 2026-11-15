@@ -16,6 +16,7 @@ export const createFinanceController = ({
   transactionService,
   transferService,
   summaryService,
+  importService,
 }) => ({
   listAccounts: respond((req) => accountService.list(req)),
   getAccount: respond((req) => accountService.get(req)),
@@ -32,6 +33,13 @@ export const createFinanceController = ({
   createTransfer: respond((req) => transferService.create(req), 201),
   reverseTransfer: respond((req) => transferService.reverse(req), 201),
   summary: respond((req) => summaryService.get(req)),
+  listImports: respond((req) => importService.list(req)),
+  uploadImport: respond((req) => importService.upload(req), 201),
+  getImport: respond((req) => importService.get(req)),
+  previewImport: respond((req) => importService.preview(req)),
+  decideImport: respond((req) => importService.decisions(req)),
+  confirmImport: respond((req) => importService.confirm(req)),
+  cancelImport: respond((req) => importService.cancel(req)),
 });
 
 export default createFinanceController;

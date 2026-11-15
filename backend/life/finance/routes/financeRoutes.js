@@ -1,12 +1,16 @@
 import express from 'express';
+import multer from 'multer';
 import { protect } from '../../../middleware/auth.js';
 import { requireModuleEntitlement } from '../../middleware/tenantAuthorization.js';
+import { financeError } from '../financeErrors.js';
 import { createFinanceController } from '../controllers/financeController.js';
 import { financeAccountService } from '../services/financeAccountService.js';
 import { financeCategoryService } from '../services/financeCategoryService.js';
 import { financeSummaryService } from '../services/financeSummaryService.js';
 import { financeTransactionService } from '../services/financeTransactionService.js';
 import { financeTransferService } from '../services/financeTransferService.js';
+import { financeImportService } from '../services/financeImportService.js';
+import { IMPORT_LIMITS } from '../import/limits.js';
 
 const router = express.Router();
 const controller = createFinanceController({
@@ -15,11 +19,44 @@ const controller = createFinanceController({
   transactionService: financeTransactionService,
   transferService: financeTransferService,
   summaryService: financeSummaryService,
+  importService: financeImportService,
 });
 
 router.use(protect, requireModuleEntitlement('finance'));
 
+const uploadImportFile = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: IMPORT_LIMITS.maxFileBytes,
+    files: 1,
+    fields: 2,
+    fieldSize: 128,
+    parts: 3,
+  },
+}).single('file');
+
+const parseImportUpload = (req, res, next) => {
+  uploadImportFile(req, res, (error) => {
+    if (!error) return next();
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      return next(financeError(413, 'FINANCE_IMPORT_FILE_TOO_LARGE'));
+    }
+    if (error instanceof multer.MulterError) {
+      return next(financeError(400, 'FINANCE_IMPORT_UPLOAD_INVALID'));
+    }
+    return next(error);
+  });
+};
+
 router.get('/summary', controller.summary);
+
+router.get('/imports', controller.listImports);
+router.post('/imports', parseImportUpload, controller.uploadImport);
+router.get('/imports/:batchId', controller.getImport);
+router.post('/imports/:batchId/preview', controller.previewImport);
+router.put('/imports/:batchId/decisions', controller.decideImport);
+router.post('/imports/:batchId/confirm', controller.confirmImport);
+router.delete('/imports/:batchId', controller.cancelImport);
 
 router.get('/accounts', controller.listAccounts);
 router.post('/accounts', controller.createAccount);

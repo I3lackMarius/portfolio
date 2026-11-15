@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import i18next from "i18next";
 import { Button, DataTable, MetricCard, Modal, ModuleTheme, TextField } from "../components/index.js";
 import { useLife } from "../LifeProvider.jsx";
+import FinanceImportPanel from "./FinanceImportPanel.jsx";
 import { financeApi } from "./financeApi.js";
 import {
   financeMinorToDecimalInput,
@@ -75,11 +76,6 @@ const textByLocale = {
     reverseTitle: "Reverse movement",
     correctTitle: "Correct movement",
     reverseConfirm: "This creates a linked reversal; the original is preserved.",
-    reviewEmpty: "There are no pending reviews.",
-    reviewNotice:
-      "Imported and bank-synchronized entries are not part of this milestone.",
-    importNotice:
-      "Bank connections and statement imports are not available. No provider is connected and no data has been imported.",
     unavailable: "Unavailable",
     loadMore: "Load more",
     loading: "Loading Finance data…",
@@ -173,11 +169,6 @@ const textByLocale = {
     reverseTitle: "Storna movimento",
     correctTitle: "Correggi movimento",
     reverseConfirm: "Verrà creato uno storno collegato; il movimento originale sarà conservato.",
-    reviewEmpty: "Non ci sono movimenti in attesa di controllo.",
-    reviewNotice:
-      "I movimenti importati o sincronizzati con le banche non fanno parte di questa milestone.",
-    importNotice:
-      "Collegamenti bancari e importazione estratti non sono disponibili. Non è collegato alcun provider e non sono stati importati dati.",
     unavailable: "Non disponibile",
     loadMore: "Carica altri",
     loading: "Caricamento dati Finance…",
@@ -879,23 +870,12 @@ const FinancePage = () => {
         </section>
       )}
 
-      {activeView === "review" && (
-        <section className="life-finance-panel">
-          <h2>{text.review}</h2>
-          <p>{text.reviewEmpty}</p>
-          <p className="life-finance__muted">{text.reviewNotice}</p>
-        </section>
-      )}
-
-      {activeView === "import" && (
-        <section className="life-finance-panel">
-          <h2>{text.import}</h2>
-          <p>{text.importNotice}</p>
-          <Button disabled variant="secondary">
-            {text.notAvailableYet}
-          </Button>
-        </section>
-      )}
+      <FinanceImportPanel
+        activeView={activeView}
+        accounts={accounts}
+        isOwner={isOwner}
+        tenantId={selectedTenantId}
+      />
 
       <Modal
         actions={null}

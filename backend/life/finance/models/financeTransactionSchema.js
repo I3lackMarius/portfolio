@@ -37,6 +37,21 @@ const financeTransactionSchema = new Schema(
       default: 'manual',
       required: true,
     },
+    provider: {
+      type: String,
+      lowercase: true,
+      match: /^[a-z0-9][a-z0-9._-]{0,63}$/,
+    },
+    sourceReference: {
+      importBatchId: { type: String, maxlength: 128 },
+      importRowId: { type: String, maxlength: 128 },
+      syncRunId: { type: String, maxlength: 128 },
+    },
+    exactFingerprint: { type: String, match: /^[a-f0-9]{64}$/ },
+    eventCandidateFingerprint: {
+      signature: { type: String, match: /^[a-f0-9]{64}$/ },
+      bookingDate: { type: String },
+    },
     transferId: { type: Schema.Types.ObjectId, ref: 'FinanceTransfer' },
     transferRole: {
       type: String,
@@ -118,6 +133,48 @@ financeTransactionSchema.pre(
     }
     if (!Number.isSafeInteger(this.cashflowMinor)) {
       this.invalidate('cashflowMinor', 'Cash-flow amount must be a safe integer.');
+    }
+    if (this.origin !== 'manual' && !this.provider) {
+      this.invalidate('provider', 'Imported transactions require a provider key.');
+    }
+    if (
+      this.origin === 'import' &&
+      (!this.sourceReference?.importBatchId ||
+        !this.sourceReference?.importRowId)
+    ) {
+      this.invalidate(
+        'sourceReference',
+        'Imported transactions require batch and row references.',
+      );
+    }
+    if (
+      this.origin === 'bank_sync' &&
+      !this.sourceReference?.syncRunId
+    ) {
+      this.invalidate(
+        'sourceReference',
+        'Synchronized transactions require a sync-run reference.',
+      );
+    }
+    if (
+      this.exactFingerprint &&
+      (!this.eventCandidateFingerprint?.signature ||
+        !this.eventCandidateFingerprint?.bookingDate)
+    ) {
+      this.invalidate(
+        'eventCandidateFingerprint',
+        'Exact import fingerprints require an event candidate fingerprint.',
+      );
+    }
+    if (this.eventCandidateFingerprint?.bookingDate) {
+      try {
+        assertDateOnly(
+          this.eventCandidateFingerprint.bookingDate,
+          'eventCandidateFingerprint.bookingDate',
+        );
+      } catch (error) {
+        this.invalidate('eventCandidateFingerprint.bookingDate', error.message);
+      }
     }
 
     const isTransfer = Boolean(this.transferRole);
@@ -240,6 +297,19 @@ financeTransactionSchema.index(
     partialFilterExpression: { idempotencyKeyHash: { $type: 'string' } },
   },
 );
+financeTransactionSchema.index(
+  { tenantId: 1, accountId: 1, exactFingerprint: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { exactFingerprint: { $type: 'string' } },
+  },
+);
+financeTransactionSchema.index({
+  tenantId: 1,
+  accountId: 1,
+  'eventCandidateFingerprint.signature': 1,
+  'eventCandidateFingerprint.bookingDate': 1,
+});
 financeTransactionSchema.index(
   { tenantId: 1, transferId: 1, transferRole: 1 },
   {

@@ -119,4 +119,60 @@ export const financeApi = {
       )
       .then(({ data }) => data);
   },
+
+  listImports(tenantId, signal) {
+    return api
+      .get("/life/v1/finance/imports", tenantConfig(tenantId, signal))
+      .then(({ data }) => data);
+  },
+
+  uploadImport(tenantId, formData) {
+    return api
+      .post("/life/v1/finance/imports", formData, {
+        params: { tenantId },
+        headers: { "Content-Type": undefined },
+      })
+      .then(({ data }) => data);
+  },
+
+  loadImportBatch(tenantId, batchId, { limit = 100, offset = 0, signal } = {}) {
+    return api
+      .get(`/life/v1/finance/imports/${batchId}`, {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, limit, offset },
+      })
+      .then(({ data }) => data);
+  },
+
+  previewImport(tenantId, batchId, payload) {
+    return api
+      .post(`/life/v1/finance/imports/${batchId}/preview`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  decideImportRows(tenantId, batchId, payload) {
+    return api
+      .put(`/life/v1/finance/imports/${batchId}/decisions`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  confirmImportRows(tenantId, batchId, payload) {
+    return api
+      .post(`/life/v1/finance/imports/${batchId}/confirm`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  cancelImport(tenantId, batchId) {
+    return api
+      .delete(`/life/v1/finance/imports/${batchId}`, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
 };

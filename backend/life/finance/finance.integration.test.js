@@ -7,6 +7,7 @@ import { tenantService } from '../core/tenantService.js';
 import { membershipRepository } from '../core/membershipRepository.js';
 import { entitlementRepository } from '../core/entitlementRepository.js';
 import { financeTransactionRepository } from './repositories/financeTransactionRepository.js';
+import { makeXlsxFixture } from './import/xlsxFixture.js';
 
 const origin = 'http://localhost:5173';
 const password = 'Synthetic-Finance-Test-Password-2026';
@@ -21,6 +22,8 @@ let FinanceAudit;
 let FinanceCategory;
 let FinanceTransaction;
 let FinanceTransfer;
+let FinanceImportBatch;
+let FinanceImportRow;
 let mongo;
 let server;
 let baseUrl;
@@ -100,6 +103,22 @@ const createAccount = async (auth, input, key) =>
     key,
   });
 
+const uploadImport = async (auth, { accountId, fileName, contents }) => {
+  const form = new FormData();
+  form.set('accountId', accountId);
+  form.set('delimiter', 'auto');
+  form.set('file', new Blob([contents], { type: 'text/csv' }), fileName);
+  return fetch(`${baseUrl}/api/life/v1/finance/imports?tenantId=${tenant._id}`, {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      Cookie: auth.cookie,
+      'X-CSRF-Token': auth.csrfToken,
+    },
+    body: form,
+  });
+};
+
 before(
   async () => {
     mongo = await MongoMemoryReplSet.create({
@@ -120,6 +139,8 @@ before(
       FinanceCategory,
       FinanceTransaction,
       FinanceTransfer,
+      FinanceImportBatch,
+      FinanceImportRow,
     ] = await Promise.all([
       import('../../models/User.js').then((module) => module.default),
       import('../../models/Session.js').then((module) => module.default),
@@ -145,6 +166,12 @@ before(
       import('./models/financeTransferSchema.js').then(
         (module) => module.default,
       ),
+      import('./models/financeImportBatchSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeImportRowSchema.js').then(
+        (module) => module.default,
+      ),
     ]);
     app = (await import('../../app.js')).default;
     await Promise.all(
@@ -159,6 +186,8 @@ before(
         FinanceCategory,
         FinanceTransaction,
         FinanceTransfer,
+        FinanceImportBatch,
+        FinanceImportRow,
       ].map((model) => model.init()),
     );
 
@@ -184,6 +213,8 @@ beforeEach(async () => {
     FinanceCategory.deleteMany({}),
     FinanceTransaction.deleteMany({}),
     FinanceTransfer.deleteMany({}),
+    FinanceImportBatch.deleteMany({}),
+    FinanceImportRow.deleteMany({}),
   ]);
   owner = await User.create({
     name: 'Synthetic Finance Owner',
@@ -672,4 +703,306 @@ test('a failed transfer leg rolls back its transfer and first ledger leg', async
     0,
   );
   assert.equal(await FinanceAudit.countDocuments({ tenantId: tenant._id }), 2);
+});
+
+test('CSV import requires explicit mapping, detects exact duplicates, and confirms atomically', async () => {
+  const auth = await authenticate(owner.email);
+  const account = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Import account',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '100.00',
+        openingDate: '2026-11-01',
+      },
+      'import-account-create-0001',
+    ),
+  );
+  const contents =
+    'Data,Descrizione,Importo\r\n02/11/2026,Stipendio,1234.56\r\n03/11/2026,Caffè,-12.34';
+  const uploadResponse = await uploadImport(auth, {
+    accountId: account.id,
+    fileName: 'statement.csv',
+    contents,
+  });
+  assert.equal(uploadResponse.status, 201);
+  const uploaded = await readJson(uploadResponse);
+  assert.equal(uploaded.worksheets[0].name, 'CSV');
+
+  const mapping = {
+    headerRow: 1,
+    dateColumn: 0,
+    descriptionColumn: 1,
+    amountMode: 'signed',
+    amountColumn: 2,
+    dateFormat: 'dmy',
+    decimalSeparator: '.',
+  };
+  const previewResponse = await request(
+    auth,
+    `/imports/${uploaded.batch.id}/preview`,
+    {
+      method: 'POST',
+      body: { worksheet: 'CSV', mapping },
+    },
+  );
+  assert.equal(previewResponse.status, 200);
+  const preview = await readJson(previewResponse);
+  assert.equal(preview.batch.counts.ready, 2);
+  const rowsToImport = preview.rows.filter(({ status }) => status === 'ready');
+  assert.equal(rowsToImport.length, 2);
+
+  const decisionsResponse = await request(
+    auth,
+    `/imports/${uploaded.batch.id}/decisions`,
+    {
+      method: 'PUT',
+      body: {
+        expectedVersion: preview.batch.version,
+        decisions: rowsToImport.map(({ id }) => ({
+          rowId: id,
+          decision: 'import',
+        })),
+      },
+    },
+  );
+  assert.equal(decisionsResponse.status, 200);
+  const decisions = await readJson(decisionsResponse);
+
+  const confirmResponse = await request(
+    auth,
+    `/imports/${uploaded.batch.id}/confirm`,
+    {
+      method: 'POST',
+      body: {
+        expectedVersion: decisions.batch.version,
+        rowIds: rowsToImport.map(({ id }) => id),
+      },
+    },
+  );
+  assert.equal(confirmResponse.status, 200);
+  const confirmed = await readJson(confirmResponse);
+  assert.equal(confirmed.importedCount, 2);
+  assert.equal(confirmed.batch.status, 'confirmed');
+
+  const importedTransactions = await FinanceTransaction.find({
+    tenantId: tenant._id,
+    origin: 'import',
+  }).sort({ bookingDate: 1 });
+  assert.deepEqual(
+    importedTransactions.map(({ amountMinor, direction, cashflowKind }) => ({
+      amountMinor,
+      direction,
+      cashflowKind,
+    })),
+    [
+      { amountMinor: 123456, direction: 'increase', cashflowKind: 'income' },
+      { amountMinor: -1234, direction: 'decrease', cashflowKind: 'expense' },
+    ],
+  );
+  assert.deepEqual(
+    importedTransactions.map((transaction) => ({
+      importBatchId: transaction.sourceReference?.importBatchId,
+      exactFingerprint: Boolean(transaction.exactFingerprint),
+    })),
+    [
+      { importBatchId: uploaded.batch.id, exactFingerprint: true },
+      { importBatchId: uploaded.batch.id, exactFingerprint: true },
+    ],
+  );
+
+  const duplicateUpload = await uploadImport(auth, {
+    accountId: account.id,
+    fileName: 'statement.csv',
+    contents,
+  });
+  const duplicateBatch = await readJson(duplicateUpload);
+  const duplicatePreviewResponse = await request(
+    auth,
+    `/imports/${duplicateBatch.batch.id}/preview`,
+    {
+      method: 'POST',
+      body: { worksheet: 'CSV', mapping },
+    },
+  );
+  const duplicatePreview = await readJson(duplicatePreviewResponse);
+  assert.equal(duplicatePreview.batch.counts.exactDuplicates, 2);
+  assert.ok(
+    duplicatePreview.rows
+      .filter(({ sourceRowNumber }) => sourceRowNumber > 1)
+      .every(({ status }) => status === 'exact_duplicate'),
+  );
+
+  const candidateUpload = await uploadImport(auth, {
+    accountId: account.id,
+    fileName: 'nearby-statement.csv',
+    contents: 'Data,Descrizione,Importo\r\n04/11/2026,Stipendio,1234.56',
+  });
+  const candidateBatch = await readJson(candidateUpload);
+  const candidatePreviewResponse = await request(
+    auth,
+    `/imports/${candidateBatch.batch.id}/preview`,
+    {
+      method: 'POST',
+      body: { worksheet: 'CSV', mapping },
+    },
+  );
+  const candidatePreview = await readJson(candidatePreviewResponse);
+  assert.equal(candidatePreview.batch.counts.reviewCandidates, 1);
+  assert.equal(candidatePreview.rows[0].status, 'review_candidate');
+  const candidateDecision = await request(
+    auth,
+    `/imports/${candidateBatch.batch.id}/decisions`,
+    {
+      method: 'PUT',
+      body: {
+        expectedVersion: candidatePreview.batch.version,
+        decisions: [{ rowId: candidatePreview.rows[0].id, decision: 'skip' }],
+      },
+    },
+  );
+  assert.equal(candidateDecision.status, 200);
+  assert.equal((await readJson(candidateDecision)).batch.counts.skipped, 1);
+});
+
+test('XLSX import uses the selected worksheet and mapping', async () => {
+  const auth = await authenticate(owner.email);
+  const account = await readJson(
+    await createAccount(
+      auth,
+      { name: 'XLSX import account', type: 'checking', currency: 'EUR' },
+      'xlsx-import-account-0001',
+    ),
+  );
+  const response = await uploadImport(auth, {
+    accountId: account.id,
+    fileName: 'workbook.xlsx',
+    contents: makeXlsxFixture({
+      sheetNames: ['Transactions', 'Notes'],
+      rows: [
+        ['Date', 'Description', 'Amount'],
+        ['2026-11-02', 'Spreadsheet purchase', '-4.25'],
+      ],
+    }),
+  });
+  assert.equal(response.status, 201);
+  const uploaded = await readJson(response);
+  assert.equal(uploaded.worksheets.length, 2);
+
+  const previewResponse = await request(
+    auth,
+    `/imports/${uploaded.batch.id}/preview`,
+    {
+      method: 'POST',
+      body: {
+        worksheet: 'Transactions',
+        mapping: {
+          headerRow: 1,
+          dateColumn: 0,
+          descriptionColumn: 1,
+          amountMode: 'signed',
+          amountColumn: 2,
+          dateFormat: 'iso',
+          decimalSeparator: '.',
+        },
+      },
+    },
+  );
+  const preview = await readJson(previewResponse);
+  assert.equal(preview.batch.counts.ready, 1);
+  assert.equal(preview.rows[0].transaction.amountMinor, -425);
+});
+
+test('failed import confirmation rolls back every ledger row and the account revision', async () => {
+  const auth = await authenticate(owner.email);
+  const account = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Atomic import account',
+        type: 'checking',
+        currency: 'EUR',
+      },
+      'import-atomic-account-0001',
+    ),
+  );
+  const accountBefore = await FinanceAccount.findById(account.id).lean();
+  const uploadResponse = await uploadImport(auth, {
+    accountId: account.id,
+    fileName: 'atomic.csv',
+    contents:
+      'Date,Description,Amount\n02/11/2026,One,1.00\n03/11/2026,Two,2.00',
+  });
+  const uploaded = await readJson(uploadResponse);
+  const previewResponse = await request(
+    auth,
+    `/imports/${uploaded.batch.id}/preview`,
+    {
+      method: 'POST',
+      body: {
+        worksheet: 'CSV',
+        mapping: {
+          headerRow: 1,
+          dateColumn: 0,
+          descriptionColumn: 1,
+          amountMode: 'signed',
+          amountColumn: 2,
+          dateFormat: 'dmy',
+          decimalSeparator: '.',
+        },
+      },
+    },
+  );
+  const preview = await readJson(previewResponse);
+  const rows = preview.rows.filter(({ status }) => status === 'ready');
+  const decisionsResponse = await request(
+    auth,
+    `/imports/${uploaded.batch.id}/decisions`,
+    {
+      method: 'PUT',
+      body: {
+        expectedVersion: preview.batch.version,
+        decisions: rows.map(({ id }) => ({ rowId: id, decision: 'import' })),
+      },
+    },
+  );
+  const decisions = await readJson(decisionsResponse);
+  const originalCreate = financeTransactionRepository.create;
+  let createCount = 0;
+  financeTransactionRepository.create = (...args) => {
+    createCount += 1;
+    if (createCount === 2) throw new Error('Synthetic import write failure');
+    return originalCreate(...args);
+  };
+
+  try {
+    const response = await request(
+      auth,
+      `/imports/${uploaded.batch.id}/confirm`,
+      {
+        method: 'POST',
+        body: {
+          expectedVersion: decisions.batch.version,
+          rowIds: rows.map(({ id }) => id),
+        },
+      },
+    );
+    assert.equal(response.status, 500);
+  } finally {
+    financeTransactionRepository.create = originalCreate;
+  }
+
+  assert.equal(
+    await FinanceTransaction.countDocuments({
+      tenantId: tenant._id,
+      origin: 'import',
+    }),
+    0,
+  );
+  const accountAfter = await FinanceAccount.findById(account.id).lean();
+  assert.equal(accountAfter.ledgerRevision, accountBefore.ledgerRevision);
+  const batchAfter = await FinanceImportBatch.findById(uploaded.batch.id).lean();
+  assert.equal(batchAfter.status, 'previewed');
 });

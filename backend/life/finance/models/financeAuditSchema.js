@@ -15,7 +15,7 @@ const financeAuditSchema = new Schema(
     },
     entityType: {
       type: String,
-      enum: ['account', 'category', 'transaction', 'transfer'],
+      enum: ['account', 'category', 'transaction', 'transfer', 'importBatch'],
       required: true,
     },
     entityId: { type: String, required: true },
@@ -27,6 +27,7 @@ const financeAuditSchema = new Schema(
         'archived',
         'restored',
         'reversed',
+        'imported',
       ],
       required: true,
     },

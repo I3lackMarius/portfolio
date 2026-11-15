@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -409,6 +410,85 @@ const runOwnerScenario = async () => {
     description: "Synthetic test income",
     category: false,
   });
+
+  await tabs.getByRole("button", { name: "Import", exact: true }).click();
+  const importPanel = page.locator(".life-finance-import");
+  await importPanel.getByLabel("Target account").selectOption({
+    label: "Synthetic checking · EUR",
+  });
+  await importPanel.locator('input[type="file"]').setInputFiles({
+    name: "synthetic-import.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Date,Description,Amount\r\n02/11/2026,Synthetic import purchase,-3.50",
+    ),
+  });
+  await importPanel.getByRole("button", { name: "Upload file" }).click();
+  await importPanel.getByRole("status").filter({
+    hasText: "Statement uploaded",
+  }).waitFor();
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="dateColumn"]')
+    .selectOption("0");
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="descriptionColumn"]')
+    .selectOption("1");
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="amountColumn"]')
+    .selectOption("2");
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="dateFormat"]')
+    .selectOption("dmy");
+  await importPanel.getByRole("button", { name: "Build preview" }).click();
+  await importPanel.getByText("Synthetic import purchase", {
+    exact: true,
+  }).waitFor();
+  await saveScreenshot(page, "p05c-finance-import-preview.png", {
+    width: 1280,
+    height: 800,
+  });
+  await importPanel.getByLabel("Decision 2").selectOption("import");
+  await importPanel.getByRole("button", { name: "Save decisions" }).click();
+  await importPanel.getByRole("status").filter({
+    hasText: "Decisions saved",
+  }).waitFor();
+  await importPanel.getByRole("button", { name: /Confirm next batch/ }).click();
+  await importPanel.getByText(/Batch status: Confirmed/).waitFor();
+
+  await importPanel.locator('input[type="file"]').setInputFiles({
+    name: "synthetic-candidate.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Date,Description,Amount\r\n03/11/2026,Synthetic import purchase,-3.50",
+    ),
+  });
+  await importPanel.getByRole("button", { name: "Upload file" }).click();
+  await importPanel.getByRole("status").filter({
+    hasText: "Statement uploaded",
+  }).waitFor();
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="dateColumn"]')
+    .selectOption("0");
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="descriptionColumn"]')
+    .selectOption("1");
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="amountColumn"]')
+    .selectOption("2");
+  await importPanel
+    .locator('.life-finance-import__mapping select[name="dateFormat"]')
+    .selectOption("dmy");
+  await importPanel.getByRole("button", { name: "Build preview" }).click();
+  await importPanel.locator('tr[data-import-status="review_candidate"]').waitFor();
+  await tabs.getByRole("button", { name: "Review", exact: true }).click();
+  await importPanel.getByLabel("Decision 2").selectOption("skip");
+  await importPanel.getByRole("button", { name: "Save decisions" }).click();
+  await importPanel.getByRole("status").filter({
+    hasText: "Decisions saved",
+  }).waitFor();
+  pass("owner maps and previews a CSV, confirms it, and resolves a candidate in Review");
+
+  await tabs.getByRole("button", { name: "Movements", exact: true }).click();
   assert.equal(
     await page.getByRole("button", { name: "Reverse: Synthetic groceries" }).count(),
     1,
@@ -715,6 +795,7 @@ const main = async () => {
         "p05b-finance-390-light.png",
         "p05b-finance-390-dark-drawer.png",
         "p05b-finance-1920-user-menu.png",
+        "p05c-finance-import-preview.png",
       ]),
   );
 };

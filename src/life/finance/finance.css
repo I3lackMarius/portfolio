@@ -326,6 +326,200 @@
   grid-template-columns: 1fr 1fr;
 }
 
+.life-finance-import {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+}
+
+.life-finance-import[hidden] {
+  display: none;
+}
+
+.life-finance-import__upload,
+.life-finance-import__mapping,
+.life-finance-import__rows,
+.life-finance-import__history {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  border: 1px solid var(--life-line);
+  border-radius: 16px;
+  padding: 18px;
+  background: var(--life-surface);
+  box-shadow: var(--life-shadow);
+}
+
+.life-finance-import__upload label,
+.life-finance-import__mapping label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: var(--life-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.life-finance-import__upload input[type="file"] {
+  max-width: 100%;
+  color: var(--life-ink);
+  font: inherit;
+}
+
+.life-finance-import__upload h3,
+.life-finance-import__mapping h4,
+.life-finance-import__rows h4,
+.life-finance-import__history h3,
+.life-finance-import__sample h5 {
+  margin: 0;
+}
+
+.life-finance-import__batch {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  border: 1px solid var(--life-line);
+  border-radius: 16px;
+  padding: 18px;
+  background: var(--life-surface);
+}
+
+.life-finance-import__batch-heading {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.life-finance-import__batch-heading h3,
+.life-finance-import__batch-heading p {
+  margin: 0;
+}
+
+.life-finance-import__batch-heading p {
+  margin-top: 5px;
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-finance-import__counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.life-finance-import__counts div {
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--life-subtle);
+}
+
+.life-finance-import__counts dt {
+  color: var(--life-muted);
+  font-size: 11px;
+}
+
+.life-finance-import__counts dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.life-finance-import__mapping-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+
+.life-finance-import__sample {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.life-finance-import__table-wrap {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--life-line);
+  border-radius: 10px;
+}
+
+.life-finance-import__table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+}
+
+.life-finance-import__table-wrap th,
+.life-finance-import__table-wrap td {
+  max-width: 320px;
+  border-bottom: 1px solid var(--life-line);
+  padding: 9px 10px;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.life-finance-import__table-wrap th {
+  background: var(--life-subtle);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.life-finance-import__table-wrap tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.life-finance-import__table-wrap td small {
+  display: block;
+  margin-top: 4px;
+  color: var(--life-muted);
+}
+
+.life-finance-import__table-wrap tr[data-import-status="invalid"] td {
+  color: var(--life-danger);
+}
+
+.life-finance-import__history ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.life-finance-import__history li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--life-line);
+  padding: 9px 0;
+}
+
+.life-finance-import__history li:last-child {
+  border-bottom: 0;
+}
+
+.life-finance-import__history li > span {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.life-finance-import__history li strong {
+  overflow-wrap: anywhere;
+}
+
+.life-finance-import__history li small {
+  color: var(--life-muted);
+  font-size: 11px;
+}
+
 @media (max-width: 760px) {
   .life-finance__header,
   .life-finance__section-heading {
@@ -349,6 +543,10 @@
   .life-finance-panel,
   .life-finance-account {
     padding: 16px;
+  }
+
+  .life-finance-import__batch-heading {
+    flex-direction: column;
   }
 }
 

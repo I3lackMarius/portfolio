@@ -36,6 +36,48 @@ export const financeTransactionRepository = {
     );
   },
 
+  findByTenantAccountFingerprint(
+    tenantId,
+    accountId,
+    exactFingerprint,
+    { session } = {},
+  ) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.findOne({
+        tenantId: tenant,
+        accountId,
+        exactFingerprint,
+      }),
+      session,
+    );
+  },
+
+  findCandidatesByTenantAccount(
+    tenantId,
+    accountId,
+    signature,
+    fromDate,
+    toDate,
+    { session } = {},
+  ) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.find({
+        tenantId: tenant,
+        accountId,
+        'eventCandidateFingerprint.signature': signature,
+        'eventCandidateFingerprint.bookingDate': {
+          $gte: fromDate,
+          $lte: toDate,
+        },
+      })
+        .sort({ 'eventCandidateFingerprint.bookingDate': 1, _id: 1 })
+        .limit(10),
+      session,
+    );
+  },
+
   findReversalForTransaction(tenantId, transactionId, { session } = {}) {
     const tenant = requireTenantId(tenantId);
     return withSession(
