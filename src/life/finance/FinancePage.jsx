@@ -5,6 +5,7 @@ import { useLife } from "../LifeProvider.jsx";
 import FinanceImportPanel from "./FinanceImportPanel.jsx";
 import { BankingPage } from "./banking/BankingPage.jsx";
 import { BankReviewPanel } from "./banking/BankReviewPanel.jsx";
+import FinancePlanningPanel from "./FinancePlanningPanel.jsx";
 import { financeApi } from "./financeApi.js";
 import {
   financeMinorToDecimalInput,
@@ -24,6 +25,7 @@ const textByLocale = {
     review: "Review",
     import: "Import",
     banking: "Banking",
+    planning: "Planning",
     addAccount: "Add account",
     addMovement: "Add movement",
     addTransfer: "Transfer",
@@ -118,6 +120,7 @@ const textByLocale = {
     review: "Da controllare",
     import: "Importa",
     banking: "Banche",
+    planning: "Pianificazione",
     addAccount: "Aggiungi conto",
     addMovement: "Aggiungi movimento",
     addTransfer: "Trasferimento",
@@ -620,6 +623,7 @@ const FinancePage = () => {
           ["review", text.review],
           ["import", text.import],
           ["banking", text.banking],
+          ["planning", text.planning],
         ].map(([key, label]) => (
           <button
             aria-current={activeView === key ? "page" : undefined}
@@ -907,6 +911,15 @@ const FinancePage = () => {
           key={selectedTenantId}
           onDataChanged={reload}
           tenantId={selectedTenantId}
+        />
+      )}
+      {activeView === "planning" && (
+        <FinancePlanningPanel
+          accounts={accounts}
+          categories={categories}
+          isOwner={isOwner}
+          tenantId={selectedTenantId}
+          transactions={transactions}
         />
       )}
 

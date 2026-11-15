@@ -19,6 +19,10 @@ export const createFinanceController = ({
   importService,
   bankingService,
   bankSyncService,
+  budgetService,
+  cashflowService,
+  recurringService,
+  savingsGoalService,
 }) => ({
   listAccounts: respond((req) => accountService.list(req)),
   getAccount: respond((req) => accountService.get(req)),
@@ -70,6 +74,29 @@ export const createFinanceController = ({
   ),
   bankingAccountBalances: respond((req) =>
     bankSyncService.listBalances(req),
+  ),
+  listBudgets: respond((req) => budgetService.list(req)),
+  createBudget: respond((req) => budgetService.create(req), 201),
+  updateBudget: respond((req) => budgetService.update(req)),
+  copyBudget: respond((req) => budgetService.copy(req), 201),
+  cashflow: respond((req) => cashflowService.get(req)),
+  listRecurring: respond((req) => recurringService.list(req)),
+  createRecurring: respond((req) => recurringService.create(req), 201),
+  updateRecurring: respond((req) => recurringService.update(req)),
+  recordRecurringOccurrence: respond((req) =>
+    recurringService.recordOccurrence(req),
+    201,
+  ),
+  skipRecurringOccurrence: respond((req) =>
+    recurringService.skipOccurrence(req),
+    201,
+  ),
+  listSavingsGoals: respond((req) => savingsGoalService.list(req)),
+  createSavingsGoal: respond((req) => savingsGoalService.create(req), 201),
+  updateSavingsGoal: respond((req) => savingsGoalService.update(req)),
+  addSavingsContribution: respond(
+    (req) => savingsGoalService.addContribution(req),
+    201,
   ),
 });
 

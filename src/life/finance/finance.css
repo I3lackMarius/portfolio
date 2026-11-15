@@ -564,3 +564,228 @@
     padding: 18px;
   }
 }
+
+.life-finance-planning {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+}
+
+.life-finance-planning__tabs {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--life-line);
+}
+
+.life-finance-planning__tabs button {
+  flex: 0 0 auto;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 10px 14px;
+  background: transparent;
+  color: var(--life-muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.life-finance-planning__tabs button:hover,
+.life-finance-planning__tabs button.is-active {
+  border-bottom-color: var(--life-module-accent);
+  color: var(--life-ink);
+}
+
+.life-finance-planning__content {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.life-finance-planning__form {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  align-items: end;
+  gap: 12px;
+  border: 1px solid var(--life-line);
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--life-surface);
+}
+
+.life-finance-planning__allocations {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.life-finance-planning__allocation {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.life-finance-planning__card {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.life-finance-planning__card > header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.life-finance-planning__card h3,
+.life-finance-planning__card p {
+  margin: 0;
+}
+
+.life-finance-planning__card header p,
+.life-finance-planning__card header span {
+  margin-top: 5px;
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-finance-planning__values {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.life-finance-planning__values > div {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--life-subtle);
+}
+
+.life-finance-planning__values dt,
+.life-finance-planning__card small {
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-finance-planning__values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-finance-planning__list {
+  display: grid;
+  min-width: 0;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.life-finance-planning__list li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--life-line);
+  padding: 10px 0;
+}
+
+.life-finance-planning__list li:last-child {
+  border-bottom: 0;
+}
+
+.life-finance-planning__list li > span:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.life-finance-planning__list li > span:last-child,
+.life-finance-planning__list li > strong {
+  flex: 0 0 auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-finance-planning__actions,
+.life-finance-planning__link-form {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.life-finance-planning__link-form {
+  flex: 1 1 300px;
+}
+
+.life-finance-planning__link-form select {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.life-finance-planning__columns {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 18px;
+}
+
+.life-finance-planning__columns h4 {
+  margin: 0 0 10px;
+}
+
+.life-finance-planning__value {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+  color: var(--life-muted);
+}
+
+.life-finance-planning__value strong {
+  color: var(--life-ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-finance-planning progress {
+  width: 100%;
+  accent-color: var(--life-module-accent);
+}
+
+.life-finance-planning details summary {
+  margin-bottom: 12px;
+  color: var(--life-module-accent);
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .life-finance-planning__card {
+    padding: 14px;
+  }
+
+  .life-finance-planning__list li {
+    align-items: flex-start;
+  }
+
+  .life-finance-planning__allocation {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -24,6 +24,11 @@ let FinanceTransaction;
 let FinanceTransfer;
 let FinanceImportBatch;
 let FinanceImportRow;
+let FinanceBudget;
+let FinanceRecurringOccurrence;
+let FinanceRecurringPlan;
+let FinanceSavingsContribution;
+let FinanceSavingsGoal;
 let mongo;
 let server;
 let baseUrl;
@@ -141,6 +146,11 @@ before(
       FinanceTransfer,
       FinanceImportBatch,
       FinanceImportRow,
+      FinanceBudget,
+      FinanceRecurringOccurrence,
+      FinanceRecurringPlan,
+      FinanceSavingsContribution,
+      FinanceSavingsGoal,
     ] = await Promise.all([
       import('../../models/User.js').then((module) => module.default),
       import('../../models/Session.js').then((module) => module.default),
@@ -172,6 +182,21 @@ before(
       import('./models/financeImportRowSchema.js').then(
         (module) => module.default,
       ),
+      import('./models/financeBudgetSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeRecurringOccurrenceSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeRecurringPlanSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeSavingsContributionSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeSavingsGoalSchema.js').then(
+        (module) => module.default,
+      ),
     ]);
     app = (await import('../../app.js')).default;
     await Promise.all(
@@ -188,6 +213,11 @@ before(
         FinanceTransfer,
         FinanceImportBatch,
         FinanceImportRow,
+        FinanceBudget,
+        FinanceRecurringOccurrence,
+        FinanceRecurringPlan,
+        FinanceSavingsContribution,
+        FinanceSavingsGoal,
       ].map((model) => model.init()),
     );
 
@@ -215,6 +245,11 @@ beforeEach(async () => {
     FinanceTransfer.deleteMany({}),
     FinanceImportBatch.deleteMany({}),
     FinanceImportRow.deleteMany({}),
+    FinanceBudget.deleteMany({}),
+    FinanceRecurringOccurrence.deleteMany({}),
+    FinanceRecurringPlan.deleteMany({}),
+    FinanceSavingsContribution.deleteMany({}),
+    FinanceSavingsGoal.deleteMany({}),
   ]);
   owner = await User.create({
     name: 'Synthetic Finance Owner',
@@ -311,6 +346,295 @@ test('Finance requires active tenant membership and entitlement; members are rea
     tenantId: noFinanceTenant._id,
   });
   assert.equal(wrongTenant.status, 403);
+});
+
+test('budget, recurring, cash-flow and savings planning APIs preserve the ledger', async () => {
+  const ownerAuth = await authenticate(owner.email);
+  const memberAuth = await authenticate(member.email);
+  const outsiderAuth = await authenticate(outsider.email);
+  const accountResponse = await createAccount(
+    ownerAuth,
+    {
+      name: 'Planning account',
+      type: 'checking',
+      currency: 'EUR',
+      openingBalance: '1000.00',
+      openingDate: '2026-11-01',
+    },
+    'planning-account-create-001',
+  );
+  const account = await readJson(accountResponse);
+  assert.equal(accountResponse.status, 201);
+
+  const expenseResponse = await request(ownerAuth, '/transactions', {
+    method: 'POST',
+    body: {
+      accountId: account.id,
+      amount: '35.00',
+      kind: 'expense',
+      description: 'Planning test expense',
+      bookingDate: '2026-11-12',
+      categoryId: 'system:food',
+    },
+    key: 'planning-expense-create-001',
+  });
+  assert.equal(expenseResponse.status, 201);
+
+  const incomeResponse = await request(ownerAuth, '/transactions', {
+    method: 'POST',
+    body: {
+      accountId: account.id,
+      amount: '250.00',
+      kind: 'income',
+      description: 'Planning test income',
+      bookingDate: '2026-11-10',
+      categoryId: 'system:salary',
+    },
+    key: 'planning-income-create-001',
+  });
+  assert.equal(incomeResponse.status, 201);
+  const income = await readJson(incomeResponse);
+
+  const budgetResponse = await request(ownerAuth, '/budgets', {
+    method: 'POST',
+    body: {
+      name: 'November plan',
+      period: '2026-11',
+      amount: '100.00',
+      currency: 'EUR',
+      allocations: [{ categoryId: 'system:food', amount: '80.00' }],
+      accountId: account.id,
+    },
+    key: 'planning-budget-create-001',
+  });
+  assert.equal(budgetResponse.status, 201);
+  const budget = await readJson(budgetResponse);
+  const budgetReplay = await request(ownerAuth, '/budgets', {
+    method: 'POST',
+    body: {
+      name: 'November plan',
+      period: '2026-11',
+      amount: '100.00',
+      currency: 'EUR',
+      allocations: [{ categoryId: 'system:food', amount: '80.00' }],
+      accountId: account.id,
+    },
+    key: 'planning-budget-create-001',
+  });
+  assert.equal((await readJson(budgetReplay)).id, budget.id);
+  const duplicateBudget = await request(ownerAuth, '/budgets', {
+    method: 'POST',
+    body: {
+      name: 'Other November plan',
+      period: '2026-11',
+      amount: '100.00',
+      currency: 'EUR',
+    },
+    key: 'planning-budget-create-duplicate',
+  });
+  assert.equal(duplicateBudget.status, 409);
+  assert.equal((await readJson(duplicateBudget)).code, 'FINANCE_BUDGET_ALREADY_EXISTS');
+
+  const memberBudgets = await request(
+    memberAuth,
+    '/budgets?month=2026-11&asOf=2026-11-15',
+  );
+  assert.equal(memberBudgets.status, 200);
+  const budgetWriteByMember = await request(memberAuth, '/budgets', {
+    method: 'POST',
+    body: {
+      name: 'Forbidden budget',
+      period: '2026-11',
+      amount: '10.00',
+      currency: 'EUR',
+    },
+    key: 'planning-member-budget-001',
+  });
+  assert.equal(budgetWriteByMember.status, 403);
+  assert.equal(
+    (await readJson(budgetWriteByMember)).code,
+    'FINANCE_OWNER_REQUIRED',
+  );
+  const budgetListResponse = await request(
+    ownerAuth,
+    '/budgets?month=2026-11&asOf=2026-11-15',
+  );
+  const budgetList = await readJson(budgetListResponse);
+  assert.equal(budgetListResponse.status, 200);
+  assert.equal(budgetList.budgets[0].usage.spentMinor, 3500);
+  assert.equal(
+    budgetList.budgets[0].usage.categories[0].spentMinor,
+    3500,
+  );
+  assert.equal(budget.id, budgetList.budgets[0].id);
+
+  const recurringResponse = await request(ownerAuth, '/recurring', {
+    method: 'POST',
+    body: {
+      name: 'Monthly pay',
+      kind: 'income',
+      amount: '250.00',
+      currency: 'EUR',
+      frequency: 'monthly',
+      startDate: '2026-11-10',
+      categoryId: 'system:salary',
+    },
+    key: 'planning-recurring-create-001',
+  });
+  assert.equal(recurringResponse.status, 201);
+  const recurring = await readJson(recurringResponse);
+  const recurringReplay = await request(ownerAuth, '/recurring', {
+    method: 'POST',
+    body: {
+      name: 'Monthly pay',
+      kind: 'income',
+      amount: '250.00',
+      currency: 'EUR',
+      frequency: 'monthly',
+      startDate: '2026-11-10',
+      categoryId: 'system:salary',
+    },
+    key: 'planning-recurring-create-001',
+  });
+  assert.equal((await readJson(recurringReplay)).id, recurring.id);
+  const recordOccurrence = await request(
+    ownerAuth,
+    `/recurring/${recurring.id}/occurrences/2026-11-10/record`,
+    {
+      method: 'POST',
+      body: { transactionId: income.id },
+      key: 'planning-occurrence-record-001',
+    },
+  );
+  assert.equal(recordOccurrence.status, 201);
+  const recorded = await readJson(recordOccurrence);
+  assert.equal(recorded.status, 'recorded');
+  const occurrenceReplay = await request(
+    ownerAuth,
+    `/recurring/${recurring.id}/occurrences/2026-11-10/record`,
+    {
+      method: 'POST',
+      body: { transactionId: income.id },
+      key: 'planning-occurrence-record-001',
+    },
+  );
+  assert.equal((await readJson(occurrenceReplay)).id, recorded.id);
+  const recurringListResponse = await request(
+    ownerAuth,
+    '/recurring?month=2026-11&asOf=2026-11-15',
+  );
+  const recurringList = await readJson(recurringListResponse);
+  assert.equal(recurringListResponse.status, 200);
+  assert.equal(recurringList.occurrences[0].status, 'recorded');
+
+  const cashflowResponse = await request(
+    ownerAuth,
+    '/cashflow?month=2026-11&asOf=2026-11-15',
+  );
+  const cashflow = await readJson(cashflowResponse);
+  assert.equal(cashflowResponse.status, 200);
+  assert.equal(cashflow.currencies[0].actual.incomeMinor, 25000);
+  assert.equal(cashflow.currencies[0].actual.expenseMinor, 3500);
+  assert.equal(cashflow.currencies[0].forecast.incomeMinor, 0);
+
+  const goalResponse = await request(ownerAuth, '/savings-goals', {
+    method: 'POST',
+    body: { name: 'Emergency fund', target: '100.00', currency: 'EUR' },
+    key: 'planning-goal-create-001',
+  });
+  assert.equal(goalResponse.status, 201);
+  const goal = await readJson(goalResponse);
+  const contributionDate = new Date().toISOString().slice(0, 10);
+  const futureContributionDate = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  const futureContribution = await request(
+    ownerAuth,
+    `/savings-goals/${goal.id}/contributions`,
+    {
+      method: 'POST',
+      body: { amount: '1.00', date: futureContributionDate },
+      key: 'planning-goal-contribution-future',
+    },
+  );
+  assert.equal(futureContribution.status, 400);
+  const goalReplay = await request(ownerAuth, '/savings-goals', {
+    method: 'POST',
+    body: { name: 'Emergency fund', target: '100.00', currency: 'EUR' },
+    key: 'planning-goal-create-001',
+  });
+  assert.equal((await readJson(goalReplay)).id, goal.id);
+  const ledgerCountBeforeContribution = await FinanceTransaction.countDocuments({
+    tenantId: tenant._id,
+  });
+  const contributionResponse = await request(
+    ownerAuth,
+    `/savings-goals/${goal.id}/contributions`,
+    {
+      method: 'POST',
+      body: { amount: '10.00', date: contributionDate, note: 'Virtual allocation' },
+      key: 'planning-goal-contribution-001',
+    },
+  );
+  assert.equal(contributionResponse.status, 201);
+  const contribution = await readJson(contributionResponse);
+  const contributionReplay = await request(
+    ownerAuth,
+    `/savings-goals/${goal.id}/contributions`,
+    {
+      method: 'POST',
+      body: { amount: '10.00', date: contributionDate, note: 'Virtual allocation' },
+      key: 'planning-goal-contribution-001',
+    },
+  );
+  assert.equal((await readJson(contributionReplay)).id, contribution.id);
+  const ledgerCountAfterContribution = await FinanceTransaction.countDocuments({
+    tenantId: tenant._id,
+  });
+  assert.equal(ledgerCountAfterContribution, ledgerCountBeforeContribution);
+  const prematureCompletion = await request(
+    ownerAuth,
+    `/savings-goals/${goal.id}`,
+    { method: 'PATCH', body: { status: 'completed' } },
+  );
+  assert.equal(prematureCompletion.status, 400);
+  assert.equal(
+    (await readJson(prematureCompletion)).code,
+    'FINANCE_SAVINGS_GOAL_NOT_REACHED',
+  );
+  const finalContribution = await request(
+    ownerAuth,
+    `/savings-goals/${goal.id}/contributions`,
+    {
+      method: 'POST',
+      body: { amount: '90.00', date: contributionDate },
+      key: 'planning-goal-contribution-002',
+    },
+  );
+  assert.equal(finalContribution.status, 201);
+  const completedGoal = await request(
+    ownerAuth,
+    `/savings-goals/${goal.id}`,
+    { method: 'PATCH', body: { status: 'completed' } },
+  );
+  assert.equal(completedGoal.status, 200);
+  assert.equal((await readJson(completedGoal)).status, 'completed');
+  const goalsResponse = await request(ownerAuth, '/savings-goals');
+  const goals = await readJson(goalsResponse);
+  assert.equal(goalsResponse.status, 200);
+  assert.equal(goals.goals[0].accumulatedMinor, 10000);
+
+  const noMembership = await request(outsiderAuth, '/budgets');
+  assert.equal(noMembership.status, 403);
+  assert.equal(
+    await FinanceRecurringOccurrence.countDocuments({ tenantId: tenant._id }),
+    1,
+  );
+  assert.equal(await FinanceSavingsContribution.countDocuments({ tenantId: tenant._id }), 2);
+  assert.equal(
+    await FinanceTransaction.countDocuments({ tenantId: tenant._id }),
+    ledgerCountBeforeContribution,
+  );
 });
 
 test('banking routes remain authenticated, tenant-scoped and disabled without explicit configuration', async () => {

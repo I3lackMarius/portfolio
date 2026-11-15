@@ -175,4 +175,143 @@ export const financeApi = {
       })
       .then(({ data }) => data);
   },
+
+  listBudgets(tenantId, month, signal) {
+    return api
+      .get("/life/v1/finance/budgets", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, month },
+      })
+      .then(({ data }) => data);
+  },
+
+  createBudget(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/budgets",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  updateBudget(tenantId, budgetId, payload) {
+    return api
+      .patch(`/life/v1/finance/budgets/${budgetId}`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  copyBudget(tenantId, budgetId, period, idempotencyKey) {
+    return api
+      .post(
+        `/life/v1/finance/budgets/${budgetId}/copy`,
+        { period },
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  getCashflow(tenantId, month, signal) {
+    return api
+      .get("/life/v1/finance/cashflow", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, month },
+      })
+      .then(({ data }) => data);
+  },
+
+  listRecurring(tenantId, month, signal) {
+    return api
+      .get("/life/v1/finance/recurring", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, month },
+      })
+      .then(({ data }) => data);
+  },
+
+  createRecurring(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/recurring",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  updateRecurring(tenantId, planId, payload) {
+    return api
+      .patch(`/life/v1/finance/recurring/${planId}`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  recordRecurringOccurrence(
+    tenantId,
+    planId,
+    occurrenceDate,
+    transactionId,
+    idempotencyKey,
+  ) {
+    return api
+      .post(
+        `/life/v1/finance/recurring/${planId}/occurrences/${occurrenceDate}/record`,
+        { transactionId },
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  skipRecurringOccurrence(
+    tenantId,
+    planId,
+    occurrenceDate,
+    note,
+    idempotencyKey,
+  ) {
+    return api
+      .post(
+        `/life/v1/finance/recurring/${planId}/occurrences/${occurrenceDate}/skip`,
+        note ? { note } : {},
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  listSavingsGoals(tenantId, signal) {
+    return api
+      .get("/life/v1/finance/savings-goals", tenantConfig(tenantId, signal))
+      .then(({ data }) => data);
+  },
+
+  createSavingsGoal(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/savings-goals",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  updateSavingsGoal(tenantId, goalId, payload) {
+    return api
+      .patch(`/life/v1/finance/savings-goals/${goalId}`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  addSavingsContribution(tenantId, goalId, payload, idempotencyKey) {
+    return api
+      .post(
+        `/life/v1/finance/savings-goals/${goalId}/contributions`,
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
 };

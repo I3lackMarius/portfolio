@@ -12,6 +12,10 @@ import { financeTransferService } from '../services/financeTransferService.js';
 import { financeImportService } from '../services/financeImportService.js';
 import { financeBankingService } from '../banking/financeBankingService.js';
 import { financeBankSyncService } from '../banking/financeBankSyncService.js';
+import { financeBudgetService } from '../services/financeBudgetService.js';
+import { financeCashflowService } from '../services/financeCashflowService.js';
+import { financeRecurringService } from '../services/financeRecurringService.js';
+import { financeSavingsGoalService } from '../services/financeSavingsGoalService.js';
 import { IMPORT_LIMITS } from '../import/limits.js';
 
 const router = express.Router();
@@ -24,6 +28,10 @@ const controller = createFinanceController({
   importService: financeImportService,
   bankingService: financeBankingService,
   bankSyncService: financeBankSyncService,
+  budgetService: financeBudgetService,
+  cashflowService: financeCashflowService,
+  recurringService: financeRecurringService,
+  savingsGoalService: financeSavingsGoalService,
 });
 
 router.get('/banking/callback', protect, controller.bankingCallback);
@@ -55,6 +63,29 @@ const parseImportUpload = (req, res, next) => {
 };
 
 router.get('/summary', controller.summary);
+router.get('/budgets', controller.listBudgets);
+router.post('/budgets', controller.createBudget);
+router.patch('/budgets/:budgetId', controller.updateBudget);
+router.post('/budgets/:budgetId/copy', controller.copyBudget);
+router.get('/cashflow', controller.cashflow);
+router.get('/recurring', controller.listRecurring);
+router.post('/recurring', controller.createRecurring);
+router.patch('/recurring/:planId', controller.updateRecurring);
+router.post(
+  '/recurring/:planId/occurrences/:occurrenceDate/record',
+  controller.recordRecurringOccurrence,
+);
+router.post(
+  '/recurring/:planId/occurrences/:occurrenceDate/skip',
+  controller.skipRecurringOccurrence,
+);
+router.get('/savings-goals', controller.listSavingsGoals);
+router.post('/savings-goals', controller.createSavingsGoal);
+router.patch('/savings-goals/:goalId', controller.updateSavingsGoal);
+router.post(
+  '/savings-goals/:goalId/contributions',
+  controller.addSavingsContribution,
+);
 
 router.get('/imports', controller.listImports);
 router.post('/imports', parseImportUpload, controller.uploadImport);

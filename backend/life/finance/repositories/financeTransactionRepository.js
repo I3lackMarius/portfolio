@@ -298,9 +298,24 @@ export const financeTransactionRepository = {
       bookingDate: { $gte: from, $lte: to },
     })
       .select(
-        'accountId amountMinor currency bookingDate description categoryId cashflowKind cashflowMinor transferId transferRole createdAt',
+      'accountId amountMinor currency bookingDate description categoryId cashflowKind cashflowMinor status transferId transferRole createdAt',
       )
       .sort({ bookingDate: -1, _id: -1 })
+      .lean()
+      .cursor();
+  },
+
+  findLedgerActivityByTenant(tenantId, { from, to }) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.find({
+      tenantId: tenant,
+      status: { $in: ['booked', 'reversed'] },
+      bookingDate: { $gte: from, $lte: to },
+    })
+      .select(
+        'accountId amountMinor currency bookingDate categoryId cashflowKind cashflowMinor status origin transferId transferRole',
+      )
+      .sort({ bookingDate: 1, _id: 1 })
       .lean()
       .cursor();
   },
