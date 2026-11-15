@@ -53,6 +53,106 @@ export const financeTransactionRepository = {
     );
   },
 
+  findByTenantAccountBankIdentity({
+    tenantId,
+    accountId,
+    provider,
+    environment,
+    identityDigests,
+    session,
+  }) {
+    const tenant = requireTenantId(tenantId);
+    if (!Array.isArray(identityDigests) || identityDigests.length === 0) {
+      return Promise.resolve(null);
+    }
+    return withSession(
+      FinanceTransaction.findOne({
+        tenantId: tenant,
+        accountId,
+        'bankIdentity.provider': provider,
+        'bankIdentity.environment': environment,
+        'bankIdentity.entryReferenceDigests': {
+          $elemMatch: {
+            $or: identityDigests.map(({ keyVersion, digest }) => ({
+              keyVersion,
+              digest,
+            })),
+          },
+        },
+      }),
+      session,
+    );
+  },
+
+  updateBankIdentityForTenantAccount({
+    tenantId,
+    accountId,
+    transactionId,
+    provider,
+    environment,
+    identityDigests,
+    session,
+  }) {
+    const tenant = requireTenantId(tenantId);
+    if (
+      !mongoose.isValidObjectId(accountId) ||
+      !mongoose.isValidObjectId(transactionId) ||
+      !Array.isArray(identityDigests) ||
+      identityDigests.length === 0
+    ) {
+      return Promise.resolve(null);
+    }
+    return withSession(
+      FinanceTransaction.findOneAndUpdate(
+        {
+          _id: transactionId,
+          tenantId: tenant,
+          accountId,
+          $or: [
+            { 'bankIdentity.entryReferenceDigests': { $exists: false } },
+            { 'bankIdentity.entryReferenceDigests': { $size: 0 } },
+          ],
+        },
+        {
+          $set: {
+            bankIdentity: {
+              provider,
+              environment,
+              entryReferenceDigests: identityDigests,
+            },
+          },
+        },
+        { new: true, runValidators: true, session },
+      ),
+      session,
+    );
+  },
+
+  findForBankSyncDeduplication({
+    tenantId,
+    accountId,
+    fromDate,
+    toDate,
+    session,
+    limit = 500,
+  }) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.find({
+        tenantId: tenant,
+        accountId,
+        status: { $in: ['booked', 'reversed'] },
+        bookingDate: { $gte: fromDate, $lte: toDate },
+      })
+        .select(
+          '_id tenantId accountId amountMinor currency bookingDate description counterparty eventCandidateFingerprint exactFingerprint origin',
+        )
+        .sort({ bookingDate: 1, _id: 1 })
+        .limit(limit + 1),
+      session,
+    );
+  },
+
   findCandidatesByTenantAccount(
     tenantId,
     accountId,

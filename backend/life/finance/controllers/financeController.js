@@ -18,6 +18,7 @@ export const createFinanceController = ({
   summaryService,
   importService,
   bankingService,
+  bankSyncService,
 }) => ({
   listAccounts: respond((req) => accountService.list(req)),
   getAccount: respond((req) => accountService.get(req)),
@@ -57,6 +58,18 @@ export const createFinanceController = ({
   bankingUnlinkAccount: respond((req) => bankingService.unlinkAccount(req)),
   bankingRevokeConnection: respond((req) =>
     bankingService.revokeConnection(req),
+  ),
+  bankingExcludeAccount: respond((req) => bankSyncService.setExcluded(req)),
+  bankingSyncAccount: respond((req) => bankSyncService.runSync(req), 202),
+  bankingListSyncRuns: respond((req) => bankSyncService.listRuns(req)),
+  bankingListReviewCandidates: respond((req) =>
+    bankSyncService.listCandidates(req),
+  ),
+  bankingResolveReviewCandidate: respond((req) =>
+    bankSyncService.resolveCandidate(req),
+  ),
+  bankingAccountBalances: respond((req) =>
+    bankSyncService.listBalances(req),
   ),
 });
 

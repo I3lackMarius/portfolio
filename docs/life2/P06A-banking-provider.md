@@ -12,8 +12,10 @@ read-only account-data calls.
 No live Enable Banking request was made during implementation or validation.
 All provider responses, keys, account references, consent codes, and session
 IDs used in tests are synthetic. No Production application, user credential,
-or real account was used. No P06B ledger synchronization, scheduled job,
-payment, or final banking UI is implemented.
+or real account was used. P06A itself does not include ledger synchronization,
+scheduled jobs, payment initiation, or final banking UI. P06B synchronization
+is implemented separately and documented in
+[P06B-bank-synchronization.md](./P06B-bank-synchronization.md).
 
 ## P05C preflight and regression evidence
 
@@ -170,7 +172,7 @@ revokes active account mappings while retaining their Finance account IDs;
 owners can remove those mappings after revocation. Revocation does not delete
 Finance accounts, ledger transactions, or audit history.
 
-## Provider contracts and P06B boundary
+## Provider contracts and P06B integration
 
 The AIS client implements the documented operations:
 
@@ -192,13 +194,16 @@ assuming that transaction IDs are globally unique. PSU headers can only be
 forwarded through the explicit allowlist; the client does not invent an IP,
 user agent, referer, or location.
 
-No account data is currently persisted or sent to the Finance ledger. P06B
-must re-check consent and the selected account link before fetching data,
-preserve the distinction between booked/available/other balances, stage
-transactions through the existing Finance import/review flow, and use the
-P05A/P05C tenant-scoped fingerprint and idempotency primitives. Provider
-`entry_reference` and `transaction_id` are not standalone globally unique
-keys. CSV/XLSX import and manual Finance behavior remain unchanged.
+P06B adds owner-initiated synchronization on top of these provider contracts.
+It re-checks consent and the selected account link, stores typed bank-balance
+snapshots separately from the ledger, and imports only booked transactions
+with a stable entry reference. Pending, ambiguous, malformed, or potentially
+duplicate entries require explicit review. Provider `entry_reference` is
+account-scoped and `transaction_id` is not a permanent identity; versioned
+HMAC digests, bounded idempotency, and the existing Finance review model are
+used instead of treating either raw value as globally unique. CSV/XLSX import
+and manual Finance behavior remain unchanged. See the P06B report for service,
+API, persistence, limits, and validation details.
 
 ## Verification
 
@@ -270,6 +275,6 @@ does not enable a public banking service.
 - [Whitelisting own accounts for restricted Production use](https://enablebanking.com/docs/api/linked-accounts/)
 - [Enable Banking FAQ](https://enablebanking.com/docs/faq/)
 
-P06A is local to `life2/p06a-banking-provider`; it has not been pushed, merged,
-or deployed. Wait for Product Owner validation before integrating the
-milestone or starting P06B.
+P06A was the foundation for P06B. The P06B branch contains its implementation
+and remains local; no push, deployment, merge to `main`, or P06C work is
+included.

@@ -11,6 +11,7 @@ import { financeTransactionService } from '../services/financeTransactionService
 import { financeTransferService } from '../services/financeTransferService.js';
 import { financeImportService } from '../services/financeImportService.js';
 import { financeBankingService } from '../banking/financeBankingService.js';
+import { financeBankSyncService } from '../banking/financeBankSyncService.js';
 import { IMPORT_LIMITS } from '../import/limits.js';
 
 const router = express.Router();
@@ -22,6 +23,7 @@ const controller = createFinanceController({
   summaryService: financeSummaryService,
   importService: financeImportService,
   bankingService: financeBankingService,
+  bankSyncService: financeBankSyncService,
 });
 
 router.get('/banking/callback', protect, controller.bankingCallback);
@@ -63,6 +65,15 @@ router.delete('/imports/:batchId', controller.cancelImport);
 
 router.get('/banking/configuration', controller.bankingConfiguration);
 router.get('/banking/aspsps', controller.bankingListAspsps);
+router.get('/banking/review-candidates', controller.bankingListReviewCandidates);
+router.post(
+  '/banking/review-candidates/:candidateId/decision',
+  controller.bankingResolveReviewCandidate,
+);
+router.get(
+  '/banking/accounts/:financeAccountId/balances',
+  controller.bankingAccountBalances,
+);
 router.post('/banking/authorizations', controller.bankingStartAuthorization);
 router.get('/banking/connections', controller.bankingListConnections);
 router.get('/banking/connections/:connectionId', controller.bankingGetConnection);
@@ -73,6 +84,18 @@ router.get(
 router.put(
   '/banking/connections/:connectionId/accounts/:accountLinkId',
   controller.bankingLinkAccount,
+);
+router.put(
+  '/banking/connections/:connectionId/accounts/:accountLinkId/exclusion',
+  controller.bankingExcludeAccount,
+);
+router.post(
+  '/banking/connections/:connectionId/accounts/:accountLinkId/sync',
+  controller.bankingSyncAccount,
+);
+router.get(
+  '/banking/connections/:connectionId/accounts/:accountLinkId/sync-runs',
+  controller.bankingListSyncRuns,
 );
 router.delete(
   '/banking/connections/:connectionId/accounts/:accountLinkId',

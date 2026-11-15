@@ -124,6 +124,7 @@ export const createBankingRepository = ({
       tenantId,
       connectionId,
     })
+      .select('+providerAccountUid')
       .session(session ?? null)
       .exec();
   },
@@ -174,8 +175,7 @@ export const createBankingRepository = ({
         ? { connectionId: { $ne: excludeConnectionId } }
         : {}),
       'primaryIdentityDigests.digest': { $in: digests },
-      financeAccountId: { $exists: true },
-      status: { $in: ['linked', 'superseded', 'revoked'] },
+      status: { $in: ['linked', 'excluded', 'superseded', 'revoked'] },
     })
       .sort({ updatedAt: -1, _id: -1 })
       .session(session ?? null)
@@ -214,6 +214,21 @@ export const createBankingRepository = ({
       financeAccountId,
       status: 'linked',
       ...(excludeAccountLinkId ? { _id: { $ne: excludeAccountLinkId } } : {}),
+    })
+      .session(session ?? null)
+      .exec();
+  },
+
+  findAccountLinkByTenantAndFinanceAccount({
+    tenantId,
+    financeAccountId,
+    session,
+  }) {
+    requireScope(tenantId, financeAccountId);
+    return AccountLinkModel.findOne({
+      tenantId,
+      financeAccountId,
+      status: { $in: ['linked', 'excluded'] },
     })
       .session(session ?? null)
       .exec();

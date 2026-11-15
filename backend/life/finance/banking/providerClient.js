@@ -235,25 +235,30 @@ export const createEnableBankingClient = ({
       }
       if (!response.ok) {
         const code = `ENABLE_BANKING_HTTP_${response.status}`;
+        const retryAfterSeconds =
+          response.status === 429
+            ? parseRetryAfter(response.headers.get('retry-after'), now)
+            : undefined;
+        const retryable =
+          READ_RETRYABLE_STATUSES.has(response.status) ||
+          response.status === 429;
+        const retryDelayMs =
+          retryAfterSeconds === undefined
+            ? 100 * 2 ** (attempt - 1)
+            : retryAfterSeconds * 1000;
         if (
           idempotentRead &&
-          READ_RETRYABLE_STATUSES.has(response.status) &&
-          attempt < attempts
+          retryable &&
+          attempt < attempts &&
+          retryDelayMs <= 2000
         ) {
-          await sleep(100 * 2 ** (attempt - 1));
+          await sleep(retryDelayMs);
           continue;
         }
         throw new EnableBankingProviderError({
           code,
           statusCode: response.status,
-          ...(response.status === 429
-            ? {
-                retryAfterSeconds: parseRetryAfter(
-                  response.headers.get('retry-after'),
-                  now,
-                ),
-              }
-            : {}),
+          ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
         });
       }
 

@@ -47,6 +47,17 @@ const financeTransactionSchema = new Schema(
       importRowId: { type: String, maxlength: 128 },
       syncRunId: { type: String, maxlength: 128 },
     },
+    providerTransactionDate: { type: String },
+    bankIdentity: {
+      provider: { type: String, lowercase: true, match: /^[a-z0-9][a-z0-9._-]{0,63}$/ },
+      environment: { type: String, enum: ['SANDBOX', 'PRODUCTION'] },
+      entryReferenceDigests: [
+        {
+          keyVersion: { type: String, required: true, maxlength: 32 },
+          digest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+        },
+      ],
+    },
     exactFingerprint: { type: String, match: /^[a-f0-9]{64}$/ },
     eventCandidateFingerprint: {
       signature: { type: String, match: /^[a-f0-9]{64}$/ },
@@ -122,6 +133,13 @@ financeTransactionSchema.pre(
         assertDateOnly(this.valueDate, 'valueDate');
       } catch (error) {
         this.invalidate('valueDate', error.message);
+      }
+    }
+    if (this.providerTransactionDate) {
+      try {
+        assertDateOnly(this.providerTransactionDate, 'providerTransactionDate');
+      } catch (error) {
+        this.invalidate('providerTransactionDate', error.message);
       }
     }
 
@@ -242,8 +260,23 @@ financeTransactionSchema.pre(
         );
       }
     }
-    if (!isTransfer && !this.reversalOfTransactionId && !this.cashflowKind) {
+    if (
+      !isTransfer &&
+      !this.reversalOfTransactionId &&
+      !this.cashflowKind &&
+      this.origin !== 'bank_sync'
+    ) {
       this.invalidate('cashflowKind', 'Manual movements require an income or expense type.');
+    }
+    if (
+      this.origin === 'bank_sync' &&
+      !this.cashflowKind &&
+      this.cashflowMinor !== 0
+    ) {
+      this.invalidate(
+        'cashflowMinor',
+        'Unclassified bank movements must not affect classified cash flow.',
+      );
     }
     if (!isTransfer && !this.reversalOfTransactionId && this.cashflowKind) {
       const expectedSign = this.cashflowKind === 'income' ? 1 : -1;
@@ -295,6 +328,22 @@ financeTransactionSchema.index(
   {
     unique: true,
     partialFilterExpression: { idempotencyKeyHash: { $type: 'string' } },
+  },
+);
+financeTransactionSchema.index(
+  {
+    tenantId: 1,
+    accountId: 1,
+    'bankIdentity.provider': 1,
+    'bankIdentity.environment': 1,
+    'bankIdentity.entryReferenceDigests.keyVersion': 1,
+    'bankIdentity.entryReferenceDigests.digest': 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      'bankIdentity.entryReferenceDigests.digest': { $type: 'string' },
+    },
   },
 );
 financeTransactionSchema.index(

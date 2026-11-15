@@ -5,6 +5,7 @@ import { financeError, requireOwner } from '../financeErrors.js';
 import { entitlementService as defaultEntitlementService } from '../../core/entitlementService.js';
 import { membershipService as defaultMembershipService } from '../../core/membershipService.js';
 import { runFinanceTransaction } from '../services/transactionRunner.js';
+import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
 import { EnableBankingProviderError, enableBankingClient } from './providerClient.js';
 import {
   getEnableBankingAvailability,
@@ -302,6 +303,7 @@ export const createFinanceBankingService = ({
           )
         : [];
       let financeAccountId;
+      let priorMapping;
       if (
         primaryIdentityDigests.length > 0 &&
         account.currency !== 'XXX'
@@ -313,6 +315,7 @@ export const createFinanceBankingService = ({
           excludeConnectionId: connection._id,
           session,
         });
+        priorMapping = prior[0];
         const accountIds = [
           ...new Set(
             prior
@@ -350,9 +353,13 @@ export const createFinanceBankingService = ({
           ...(financeAccountId
             ? {
                 financeAccountId,
-                status: 'linked',
+                status:
+                  priorMapping?.status === 'excluded' ? 'excluded' : 'linked',
               }
-            : { status: 'unlinked' }),
+            : {
+                status:
+                  priorMapping?.status === 'excluded' ? 'excluded' : 'unlinked',
+              }),
           providerAccountUid: encryptProviderReference(account.uid, config),
           providerAccountUidDigest: uidDigest.digest,
           primaryIdentityDigests,
@@ -1072,7 +1079,10 @@ export const createFinanceBankingService = ({
         accountLinkId,
         { session },
       );
-      if (!accountLink || !['unlinked', 'linked'].includes(accountLink.status)) {
+      if (
+        !accountLink ||
+        !['unlinked', 'linked', 'excluded'].includes(accountLink.status)
+      ) {
         throw financeError(404, 'ENABLE_BANKING_ACCOUNT_LINK_NOT_FOUND');
       }
       const account = await repository.findFinanceAccountByTenantAndId(
@@ -1101,7 +1111,7 @@ export const createFinanceBankingService = ({
       if (existing) {
         throw financeError(409, 'ENABLE_BANKING_FINANCE_ACCOUNT_ALREADY_LINKED');
       }
-      return repository.updateAccountLink(
+      const updated = await repository.updateAccountLink(
         {
           tenantId,
           connectionId,
@@ -1110,6 +1120,27 @@ export const createFinanceBankingService = ({
         },
         session,
       );
+      await financeAuditRepository.create(
+        {
+          tenantId,
+          actorUserId: req.user._id,
+          entityType: 'bankAccountLink',
+          entityId: String(accountLinkId),
+          action: 'updated',
+          changes: [
+            {
+              field: 'financeAccountId',
+              ...(accountLink.financeAccountId
+                ? { before: String(accountLink.financeAccountId) }
+                : {}),
+              after: String(financeAccountId),
+            },
+            { field: 'status', before: accountLink.status, after: 'linked' },
+          ],
+        },
+        session,
+      );
+      return updated;
     });
     if (!result) {
       throw financeError(404, 'ENABLE_BANKING_ACCOUNT_LINK_NOT_FOUND');
@@ -1131,14 +1162,14 @@ export const createFinanceBankingService = ({
       );
       if (
         !accountLink ||
-        !['unlinked', 'linked', 'revoked', 'superseded'].includes(
+        !['unlinked', 'linked', 'excluded', 'revoked', 'superseded'].includes(
           accountLink.status,
         )
       ) {
         throw financeError(404, 'ENABLE_BANKING_ACCOUNT_LINK_NOT_FOUND');
       }
       if (accountLink.status === 'unlinked') return accountLink;
-      return repository.updateAccountLink(
+      const updated = await repository.updateAccountLink(
         {
           tenantId,
           connectionId,
@@ -1147,6 +1178,28 @@ export const createFinanceBankingService = ({
         },
         session,
       );
+      await financeAuditRepository.create(
+        {
+          tenantId,
+          actorUserId: req.user._id,
+          entityType: 'bankAccountLink',
+          entityId: String(accountLinkId),
+          action: 'updated',
+          changes: [
+            ...(accountLink.financeAccountId
+              ? [
+                  {
+                    field: 'financeAccountId',
+                    before: String(accountLink.financeAccountId),
+                  },
+                ]
+              : []),
+            { field: 'status', before: accountLink.status, after: 'unlinked' },
+          ],
+        },
+        session,
+      );
+      return updated;
     });
     if (!result) {
       throw financeError(404, 'ENABLE_BANKING_ACCOUNT_LINK_NOT_FOUND');

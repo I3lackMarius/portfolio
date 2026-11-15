@@ -438,6 +438,10 @@ test('account links require a tenant-owned matching Finance account and renew wi
   );
   assert.equal(await FinanceAccount.countDocuments({ tenantId: tenant._id }), 2);
 
+  await FinanceAccountLink.updateOne(
+    { _id: firstLink._id, tenantId: tenant._id },
+    { $set: { status: 'excluded' } },
+  );
   const secondAuthorization = await createAuthorization({
     renewalConnectionId: String(firstConnection._id),
   });
@@ -452,7 +456,7 @@ test('account links require a tenant-owned matching Finance account and renew wi
     tenantId: tenant._id,
     connectionId: second.connectionId,
   }).select('+providerAccountUidDigest');
-  assert.equal(newLink.status, 'linked');
+  assert.equal(newLink.status, 'excluded');
   assert.equal(String(newLink.financeAccountId), String(financeAccount._id));
   assert.notEqual(newLink.providerAccountUidDigest, firstLink.providerAccountUidDigest);
   assert.equal(await FinanceAccount.countDocuments({ tenantId: tenant._id }), 2);

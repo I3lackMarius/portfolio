@@ -50,7 +50,7 @@ const financeAccountLinkSchema = new Schema(
     currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
     status: {
       type: String,
-      enum: ['unlinked', 'linked', 'superseded', 'revoked'],
+      enum: ['unlinked', 'linked', 'excluded', 'superseded', 'revoked'],
       default: 'unlinked',
       required: true,
     },
