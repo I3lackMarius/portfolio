@@ -15,12 +15,9 @@ const password = process.env.P05B_TEST_PASSWORD;
 const chromePath =
   process.env.P05B_CHROME_PATH ||
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-const screenshotDirectory = path.join(
-  projectRoot,
-  "docs",
-  "life2",
-  "screenshots",
-);
+const screenshotDirectory =
+  process.env.P05B_SCREENSHOT_DIR ||
+  path.join(projectRoot, "docs", "life2", "screenshots");
 const viewportMatrix = [
   { width: 320, height: 568 },
   { width: 390, height: 844 },
@@ -547,6 +544,95 @@ const runOwnerScenario = async () => {
     .locator('#life-navigation a[href="/private/modules/finance"]')
     .click();
   await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  await page
+    .locator(".life-finance-tabs")
+    .getByRole("button", { name: "Net worth", exact: true })
+    .click();
+  const netWorthPanel = page.locator(".life-net-worth");
+  await netWorthPanel.waitFor({ state: "visible" });
+  const netWorthColumns = netWorthPanel.locator(
+    ".life-net-worth__columns > section",
+  );
+  const assetSection = netWorthColumns.nth(0);
+  const assetForm = assetSection.locator(".life-net-worth-form").first();
+  const yesterday = await page.evaluate(() => {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() - 1);
+    return date.toISOString().slice(0, 10);
+  });
+  await assetForm.getByLabel("Name").fill("Synthetic home");
+  await assetForm.getByLabel("Type").selectOption("property");
+  await assetForm.getByLabel("Currency").fill("EUR");
+  await assetForm.getByLabel("Value").fill("50000.00");
+  await assetForm.getByLabel("Valuation date").fill(yesterday);
+  const createAssetResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/assets") &&
+      response.request().method() === "POST",
+  );
+  await assetForm.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await createAssetResponse).status(), 201);
+  const assetRecord = assetSection
+    .locator(".life-net-worth-record")
+    .filter({ hasText: "Synthetic home" });
+  await assetRecord
+    .locator(".life-net-worth-record__heading > strong")
+    .filter({ hasText: "€50,000.00" })
+    .waitFor();
+
+  await assetRecord.getByText("Add valuation", { exact: true }).click();
+  const valuationForm = assetRecord.locator(".life-net-worth-form");
+  await valuationForm.getByLabel("Value").fill("51000.00");
+  await valuationForm.getByLabel("Valuation date").fill(today);
+  const addValuationResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/valuations") &&
+      response.request().method() === "POST",
+  );
+  await valuationForm.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await addValuationResponse).status(), 201);
+  await assetRecord
+    .locator(".life-net-worth-record__heading > strong")
+    .filter({ hasText: "€51,000.00" })
+    .waitFor();
+  await assetRecord.getByText("Valuation history", { exact: true }).click();
+  await assetRecord.locator(".life-net-worth-history li").nth(1).waitFor();
+
+  const liabilitySection = netWorthColumns.nth(1);
+  const liabilityForm = liabilitySection.locator(".life-net-worth-form").first();
+  await liabilityForm.getByLabel("Name").fill("Synthetic mortgage");
+  await liabilityForm.getByLabel("Type").selectOption("mortgage");
+  await liabilityForm.getByLabel("Currency").fill("EUR");
+  await liabilityForm.getByLabel("Outstanding balance").fill("20000.00");
+  await liabilityForm.getByLabel("Valuation date").fill(today);
+  const createLiabilityResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/liabilities") &&
+      response.request().method() === "POST",
+  );
+  await liabilityForm.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await createLiabilityResponse).status(), 201);
+  await liabilitySection
+    .getByRole("heading", { name: "Synthetic mortgage", exact: true })
+    .waitFor();
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const responsive = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      panel: document.querySelector(".life-net-worth").getBoundingClientRect()
+        .width,
+    }));
+    assert.equal(responsive.viewport, width);
+    assert.ok(
+      responsive.document <= width,
+      `Net Worth overflows horizontally at ${width}px`,
+    );
+    assert.ok(responsive.panel <= width);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  pass("owner can manage assets, liabilities, and dated valuation history");
+
   await page.locator(".life-finance-tabs").getByRole("button", { name: "Overview" }).click();
   await page.locator(".life-finance-balance").first().waitFor();
   await page.locator(".life-finance-movement-list").waitFor();

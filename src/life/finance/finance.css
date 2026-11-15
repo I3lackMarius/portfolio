@@ -759,6 +759,147 @@
   color: var(--life-muted);
 }
 
+.life-net-worth {
+  gap: 18px;
+}
+
+.life-net-worth__as-of {
+  width: min(100%, 220px);
+}
+
+.life-net-worth__totals,
+.life-net-worth__columns {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+
+.life-net-worth__total {
+  display: block;
+  margin: 8px 0 16px;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.life-net-worth__breakdown {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.life-net-worth__breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.life-net-worth__breakdown dt {
+  color: var(--life-muted);
+}
+
+.life-net-worth__breakdown dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-net-worth__records {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.life-net-worth-record {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  border: 1px solid var(--life-line);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--life-surface);
+}
+
+.life-net-worth-record__heading {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.life-net-worth-record__heading > div {
+  min-width: 0;
+}
+
+.life-net-worth-record h3 {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+.life-net-worth-record small {
+  color: var(--life-muted);
+}
+
+.life-net-worth-record__heading > strong {
+  max-width: 55%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-net-worth-record details {
+  border-top: 1px solid var(--life-line);
+  padding-top: 10px;
+}
+
+.life-net-worth-record summary {
+  color: var(--life-module-accent);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.life-net-worth-history {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.life-net-worth-history li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-net-worth-history li > span:last-of-type {
+  text-align: right;
+}
+
+.life-net-worth-history small {
+  grid-column: 1 / -1;
+}
+
+.life-net-worth-form {
+  margin-block: 14px;
+}
+
+@media (max-width: 560px) {
+  .life-net-worth-record__heading {
+    flex-direction: column;
+  }
+
+  .life-net-worth-record__heading > strong {
+    max-width: 100%;
+    text-align: left;
+  }
+}
+
 .life-finance-planning__value strong {
   color: var(--life-ink);
   text-align: right;

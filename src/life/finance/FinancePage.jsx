@@ -6,6 +6,7 @@ import FinanceImportPanel from "./FinanceImportPanel.jsx";
 import { BankingPage } from "./banking/BankingPage.jsx";
 import { BankReviewPanel } from "./banking/BankReviewPanel.jsx";
 import FinancePlanningPanel from "./FinancePlanningPanel.jsx";
+import FinanceNetWorthPanel from "./FinanceNetWorthPanel.jsx";
 import { financeApi } from "./financeApi.js";
 import {
   financeMinorToDecimalInput,
@@ -26,6 +27,7 @@ const textByLocale = {
     import: "Import",
     banking: "Banking",
     planning: "Planning",
+    netWorth: "Net worth",
     addAccount: "Add account",
     addMovement: "Add movement",
     addTransfer: "Transfer",
@@ -121,6 +123,7 @@ const textByLocale = {
     import: "Importa",
     banking: "Banche",
     planning: "Pianificazione",
+    netWorth: "Patrimonio netto",
     addAccount: "Aggiungi conto",
     addMovement: "Aggiungi movimento",
     addTransfer: "Trasferimento",
@@ -624,6 +627,7 @@ const FinancePage = () => {
           ["import", text.import],
           ["banking", text.banking],
           ["planning", text.planning],
+          ["netWorth", text.netWorth],
         ].map(([key, label]) => (
           <button
             aria-current={activeView === key ? "page" : undefined}
@@ -920,6 +924,13 @@ const FinancePage = () => {
           isOwner={isOwner}
           tenantId={selectedTenantId}
           transactions={transactions}
+        />
+      )}
+      {activeView === "netWorth" && (
+        <FinanceNetWorthPanel
+          isOwner={isOwner}
+          key={selectedTenantId}
+          tenantId={selectedTenantId}
         />
       )}
 

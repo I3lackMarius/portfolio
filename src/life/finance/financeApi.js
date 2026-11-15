@@ -34,6 +34,77 @@ export const financeApi = {
     };
   },
 
+  async loadBalanceSheet(tenantId, { asOf, signal }) {
+    const config = tenantConfig(tenantId, signal);
+    const params = { tenantId, asOf, includeArchived: true };
+    const [netWorth, assets, liabilities] = await Promise.all([
+      api.get("/life/v1/finance/net-worth", { ...config, params: { tenantId, asOf } }),
+      api.get("/life/v1/finance/assets", { ...config, params }),
+      api.get("/life/v1/finance/liabilities", { ...config, params }),
+    ]);
+    return {
+      netWorth: netWorth.data,
+      assets: assets.data.assets,
+      liabilities: liabilities.data.liabilities,
+    };
+  },
+
+  createAsset(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/assets",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  updateAsset(tenantId, assetId, payload) {
+    return api
+      .patch(`/life/v1/finance/assets/${assetId}`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  addAssetValuation(tenantId, assetId, payload, idempotencyKey) {
+    return api
+      .post(
+        `/life/v1/finance/assets/${assetId}/valuations`,
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  createLiability(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/liabilities",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  updateLiability(tenantId, liabilityId, payload) {
+    return api
+      .patch(`/life/v1/finance/liabilities/${liabilityId}`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  addLiabilityValuation(tenantId, liabilityId, payload, idempotencyKey) {
+    return api
+      .post(
+        `/life/v1/finance/liabilities/${liabilityId}/valuations`,
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
   async loadMoreTransactions(tenantId, cursor, signal) {
     const response = await api.get("/life/v1/finance/transactions", {
       ...tenantConfig(tenantId, signal),

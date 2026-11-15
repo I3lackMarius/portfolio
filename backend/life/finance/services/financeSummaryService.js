@@ -60,13 +60,15 @@ const calculateAccountBalance = async (tenantId, account, asOf) => {
 };
 
 export const financeSummaryService = {
-  async get(req) {
+  async get(req, { includeArchivedAccounts = false } = {}) {
     const { tenantId } = requestContext(req);
     const asOf = req.query?.asOf
       ? requireDateOnly(req.query.asOf, 'asOf')
       : new Date().toISOString().slice(0, 10);
     const from = startOfMonth(asOf);
-    const accounts = await financeAccountRepository.listByTenant(tenantId);
+    const accounts = await financeAccountRepository.listByTenant(tenantId, {
+      includeArchived: includeArchivedAccounts,
+    });
     const balances = await Promise.all(
       accounts.map(async (account) => ({
         accountId: String(account._id),
@@ -74,6 +76,9 @@ export const financeSummaryService = {
         type: account.type,
         currency: account.currency,
         status: account.status,
+        ...(account.archivedAt
+          ? { archivedAt: account.archivedAt.toISOString() }
+          : {}),
         ...(account.maskedReference
           ? { maskedReference: account.maskedReference }
           : {}),

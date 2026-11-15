@@ -23,6 +23,9 @@ export const createFinanceController = ({
   cashflowService,
   recurringService,
   savingsGoalService,
+  assetService,
+  liabilityService,
+  netWorthService,
 }) => ({
   listAccounts: respond((req) => accountService.list(req)),
   getAccount: respond((req) => accountService.get(req)),
@@ -98,6 +101,18 @@ export const createFinanceController = ({
     (req) => savingsGoalService.addContribution(req),
     201,
   ),
+  listAssets: respond((req) => assetService.list(req)),
+  createAsset: respond((req) => assetService.create(req), 201),
+  updateAsset: respond((req) => assetService.update(req)),
+  addAssetValuation: respond((req) => assetService.addValuation(req), 201),
+  listLiabilities: respond((req) => liabilityService.list(req)),
+  createLiability: respond((req) => liabilityService.create(req), 201),
+  updateLiability: respond((req) => liabilityService.update(req)),
+  addLiabilityValuation: respond(
+    (req) => liabilityService.addValuation(req),
+    201,
+  ),
+  netWorth: respond((req) => netWorthService.get(req)),
 });
 
 export default createFinanceController;

@@ -1,9 +1,13 @@
 export { default as FinanceAccount } from './financeAccountSchema.js';
+export { default as FinanceAsset } from './financeAssetSchema.js';
+export { default as FinanceAssetValuation } from './financeAssetValuationSchema.js';
 export { default as FinanceAudit } from './financeAuditSchema.js';
 export { default as FinanceBudget } from './financeBudgetSchema.js';
 export { default as FinanceCategory } from './financeCategorySchema.js';
 export { default as FinanceImportBatch } from './financeImportBatchSchema.js';
 export { default as FinanceImportRow } from './financeImportRowSchema.js';
+export { default as FinanceLiability } from './financeLiabilitySchema.js';
+export { default as FinanceLiabilityValuation } from './financeLiabilityValuationSchema.js';
 export { default as FinanceRecurringOccurrence } from './financeRecurringOccurrenceSchema.js';
 export { default as FinanceRecurringPlan } from './financeRecurringPlanSchema.js';
 export { default as FinanceSavingsContribution } from './financeSavingsContributionSchema.js';

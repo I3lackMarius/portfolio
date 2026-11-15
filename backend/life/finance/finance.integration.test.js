@@ -29,6 +29,10 @@ let FinanceRecurringOccurrence;
 let FinanceRecurringPlan;
 let FinanceSavingsContribution;
 let FinanceSavingsGoal;
+let FinanceAsset;
+let FinanceAssetValuation;
+let FinanceLiability;
+let FinanceLiabilityValuation;
 let mongo;
 let server;
 let baseUrl;
@@ -151,6 +155,10 @@ before(
       FinanceRecurringPlan,
       FinanceSavingsContribution,
       FinanceSavingsGoal,
+      FinanceAsset,
+      FinanceAssetValuation,
+      FinanceLiability,
+      FinanceLiabilityValuation,
     ] = await Promise.all([
       import('../../models/User.js').then((module) => module.default),
       import('../../models/Session.js').then((module) => module.default),
@@ -197,6 +205,16 @@ before(
       import('./models/financeSavingsGoalSchema.js').then(
         (module) => module.default,
       ),
+      import('./models/financeAssetSchema.js').then((module) => module.default),
+      import('./models/financeAssetValuationSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeLiabilitySchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeLiabilityValuationSchema.js').then(
+        (module) => module.default,
+      ),
     ]);
     app = (await import('../../app.js')).default;
     await Promise.all(
@@ -218,6 +236,10 @@ before(
         FinanceRecurringPlan,
         FinanceSavingsContribution,
         FinanceSavingsGoal,
+        FinanceAsset,
+        FinanceAssetValuation,
+        FinanceLiability,
+        FinanceLiabilityValuation,
       ].map((model) => model.init()),
     );
 
@@ -250,6 +272,10 @@ beforeEach(async () => {
     FinanceRecurringPlan.deleteMany({}),
     FinanceSavingsContribution.deleteMany({}),
     FinanceSavingsGoal.deleteMany({}),
+    FinanceAsset.deleteMany({}),
+    FinanceAssetValuation.deleteMany({}),
+    FinanceLiability.deleteMany({}),
+    FinanceLiabilityValuation.deleteMany({}),
   ]);
   owner = await User.create({
     name: 'Synthetic Finance Owner',
@@ -311,6 +337,268 @@ after(
   },
   { timeout: 30_000 },
 );
+
+const financeDateOffset = (days) => {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+test('balance sheet keeps valuation history, currencies, tenant access and net worth exact', async () => {
+  const ownerAuth = await authenticate(owner.email);
+  const memberAuth = await authenticate(member.email);
+  const outsiderAuth = await authenticate(outsider.email);
+  const firstValuationDate = financeDateOffset(-30);
+  const secondValuationDate = financeDateOffset(-2);
+  const historicalAsOf = financeDateOffset(-10);
+  const accountResponse = await createAccount(
+    ownerAuth,
+    {
+      name: 'Net worth cash',
+      type: 'checking',
+      currency: 'EUR',
+      openingBalance: '500.00',
+      openingDate: financeDateOffset(-40),
+    },
+    'balance-sheet-account-001',
+  );
+  assert.equal(accountResponse.status, 201);
+  const cashAccount = await readJson(accountResponse);
+  const assetResponse = await request(ownerAuth, '/assets', {
+    method: 'POST',
+    body: {
+      name: 'Synthetic apartment',
+      kind: 'property',
+      currency: 'EUR',
+      value: '1000.00',
+      valuationDate: firstValuationDate,
+    },
+    key: 'balance-sheet-asset-001',
+  });
+  assert.equal(assetResponse.status, 201);
+  const asset = await readJson(assetResponse);
+  const replayResponse = await request(ownerAuth, '/assets', {
+    method: 'POST',
+    body: {
+      name: 'Synthetic apartment',
+      kind: 'property',
+      currency: 'EUR',
+      value: '1000.00',
+      valuationDate: firstValuationDate,
+    },
+    key: 'balance-sheet-asset-001',
+  });
+  assert.equal(replayResponse.status, 201);
+  assert.equal((await readJson(replayResponse)).id, asset.id);
+
+  const updatedAssetValuation = await request(
+    ownerAuth,
+    `/assets/${asset.id}/valuations`,
+    {
+      method: 'POST',
+      body: { value: '1200.00', valuationDate: secondValuationDate },
+      key: 'balance-sheet-asset-value-002',
+    },
+  );
+  assert.equal(updatedAssetValuation.status, 201);
+
+  const liabilityResponse = await request(ownerAuth, '/liabilities', {
+    method: 'POST',
+    body: {
+      name: 'Synthetic mortgage',
+      kind: 'mortgage',
+      currency: 'EUR',
+      balance: '300.00',
+      valuationDate: firstValuationDate,
+    },
+    key: 'balance-sheet-liability-001',
+  });
+  assert.equal(liabilityResponse.status, 201);
+  const liability = await readJson(liabilityResponse);
+  const updatedLiability = await request(
+    ownerAuth,
+    `/liabilities/${liability.id}/valuations`,
+    {
+      method: 'POST',
+      body: { balance: '250.00', valuationDate: secondValuationDate },
+      key: 'balance-sheet-liability-value-002',
+    },
+  );
+  assert.equal(updatedLiability.status, 201);
+
+  const usdAsset = await request(ownerAuth, '/assets', {
+    method: 'POST',
+    body: {
+      name: 'Synthetic collectible',
+      kind: 'valuable',
+      currency: 'USD',
+      value: '50.00',
+      valuationDate: secondValuationDate,
+    },
+    key: 'balance-sheet-usd-asset-001',
+  });
+  assert.equal(usdAsset.status, 201);
+
+  const historicalResponse = await request(
+    ownerAuth,
+    `/net-worth?asOf=${historicalAsOf}`,
+  );
+  assert.equal(
+    historicalResponse.status,
+    200,
+    JSON.stringify(await historicalResponse.clone().json()),
+  );
+  const historical = await readJson(historicalResponse);
+  const historicalEur = historical.currencies.find(
+    ({ currency }) => currency === 'EUR',
+  );
+  assert.equal(historicalEur.status, 'available');
+  assert.equal(historicalEur.cashMinor, 50000);
+  assert.equal(historicalEur.assetsMinor, 100000);
+  assert.equal(historicalEur.liabilitiesMinor, 30000);
+  assert.equal(historicalEur.knownNetWorthMinor, 120000);
+  assert.equal(
+    historical.currencies.some(({ currency }) => currency === 'USD'),
+    false,
+  );
+
+  const current = await readJson(await request(ownerAuth, '/net-worth'));
+  const currentEur = current.currencies.find(
+    ({ currency }) => currency === 'EUR',
+  );
+  const currentUsd = current.currencies.find(
+    ({ currency }) => currency === 'USD',
+  );
+  assert.equal(currentEur.knownNetWorthMinor, 145000);
+  assert.equal(currentUsd.knownNetWorthMinor, 5000);
+  assert.equal(currentUsd.cashMinor, 0);
+
+  const unavailableAccount = await createAccount(
+    ownerAuth,
+    {
+      name: 'Balance not yet reconciled',
+      type: 'savings',
+      currency: 'EUR',
+    },
+    'balance-sheet-unavailable-account-001',
+  );
+  assert.equal(unavailableAccount.status, 201);
+  const partial = await readJson(await request(ownerAuth, '/net-worth'));
+  const partialEur = partial.currencies.find(
+    ({ currency }) => currency === 'EUR',
+  );
+  assert.equal(partialEur.status, 'partial');
+  assert.equal(partialEur.unavailableAccounts, 1);
+  assert.equal(partialEur.knownNetWorthMinor, 145000);
+
+  const archivedCash = await request(
+    ownerAuth,
+    `/accounts/${cashAccount.id}`,
+    { method: 'PATCH', body: { status: 'archived' } },
+  );
+  assert.equal(archivedCash.status, 200);
+  const afterCashArchiveHistorical = await readJson(
+    await request(ownerAuth, `/net-worth?asOf=${historicalAsOf}`),
+  );
+  assert.equal(
+    afterCashArchiveHistorical.currencies.find(
+      ({ currency }) => currency === 'EUR',
+    ).knownNetWorthMinor,
+    120000,
+  );
+  const afterCashArchiveCurrent = await readJson(
+    await request(ownerAuth, '/net-worth'),
+  );
+  assert.equal(
+    afterCashArchiveCurrent.currencies.find(
+      ({ currency }) => currency === 'EUR',
+    ).cashMinor,
+    0,
+  );
+
+  const assetHistory = await readJson(
+    await request(ownerAuth, `/assets?asOf=${financeDateOffset(0)}`),
+  );
+  assert.equal(
+    assetHistory.assets.find(({ id }) => id === asset.id).valuations.length,
+    2,
+  );
+  const memberRead = await request(memberAuth, '/net-worth');
+  assert.equal(memberRead.status, 200);
+  const memberWrite = await request(memberAuth, '/assets', {
+    method: 'POST',
+    body: {
+      name: 'Forbidden asset',
+      kind: 'other',
+      currency: 'EUR',
+      value: '1.00',
+    },
+    key: 'balance-sheet-member-write-001',
+  });
+  assert.equal(memberWrite.status, 403);
+  assert.equal((await request(outsiderAuth, '/net-worth')).status, 403);
+
+  const futureDate = financeDateOffset(1);
+  const futureValuation = await request(
+    ownerAuth,
+    `/assets/${asset.id}/valuations`,
+    {
+      method: 'POST',
+      body: { value: '1250.00', valuationDate: futureDate },
+      key: 'balance-sheet-asset-future-valuation',
+    },
+  );
+  assert.equal(futureValuation.status, 400);
+
+  const duplicateDate = await request(
+    ownerAuth,
+    `/assets/${asset.id}/valuations`,
+    {
+      method: 'POST',
+      body: { value: '1250.00', valuationDate: secondValuationDate },
+      key: 'balance-sheet-asset-value-duplicate-date',
+    },
+  );
+  assert.equal(duplicateDate.status, 409);
+
+  const archived = await request(ownerAuth, `/assets/${asset.id}`, {
+    method: 'PATCH',
+    body: { status: 'archived' },
+  });
+  assert.equal(archived.status, 200);
+  const afterArchive = await readJson(await request(ownerAuth, '/net-worth'));
+  assert.equal(
+    afterArchive.currencies.find(({ currency }) => currency === 'EUR')
+      .assetsMinor,
+    0,
+  );
+
+  assert.equal(
+    await FinanceAsset.countDocuments({ _id: asset.id, tenantId: tenant._id }),
+    1,
+  );
+  assert.equal(
+    await FinanceAssetValuation.countDocuments({
+      tenantId: tenant._id,
+      assetId: asset.id,
+    }),
+    2,
+  );
+  assert.equal(
+    await FinanceLiability.countDocuments({
+      _id: liability.id,
+      tenantId: tenant._id,
+    }),
+    1,
+  );
+  assert.equal(
+    await FinanceLiabilityValuation.countDocuments({
+      tenantId: tenant._id,
+      liabilityId: liability.id,
+    }),
+    2,
+  );
+});
 
 test('Finance requires active tenant membership and entitlement; members are read-only', async () => {
   const memberAuth = await authenticate(member.email);

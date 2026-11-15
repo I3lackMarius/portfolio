@@ -16,6 +16,9 @@ import { financeBudgetService } from '../services/financeBudgetService.js';
 import { financeCashflowService } from '../services/financeCashflowService.js';
 import { financeRecurringService } from '../services/financeRecurringService.js';
 import { financeSavingsGoalService } from '../services/financeSavingsGoalService.js';
+import { financeAssetService } from '../services/financeAssetService.js';
+import { financeLiabilityService } from '../services/financeLiabilityService.js';
+import { financeNetWorthService } from '../services/financeNetWorthService.js';
 import { IMPORT_LIMITS } from '../import/limits.js';
 
 const router = express.Router();
@@ -32,6 +35,9 @@ const controller = createFinanceController({
   cashflowService: financeCashflowService,
   recurringService: financeRecurringService,
   savingsGoalService: financeSavingsGoalService,
+  assetService: financeAssetService,
+  liabilityService: financeLiabilityService,
+  netWorthService: financeNetWorthService,
 });
 
 router.get('/banking/callback', protect, controller.bankingCallback);
@@ -63,6 +69,18 @@ const parseImportUpload = (req, res, next) => {
 };
 
 router.get('/summary', controller.summary);
+router.get('/net-worth', controller.netWorth);
+router.get('/assets', controller.listAssets);
+router.post('/assets', controller.createAsset);
+router.patch('/assets/:assetId', controller.updateAsset);
+router.post('/assets/:assetId/valuations', controller.addAssetValuation);
+router.get('/liabilities', controller.listLiabilities);
+router.post('/liabilities', controller.createLiability);
+router.patch('/liabilities/:liabilityId', controller.updateLiability);
+router.post(
+  '/liabilities/:liabilityId/valuations',
+  controller.addLiabilityValuation,
+);
 router.get('/budgets', controller.listBudgets);
 router.post('/budgets', controller.createBudget);
 router.patch('/budgets/:budgetId', controller.updateBudget);
