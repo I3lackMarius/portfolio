@@ -137,6 +137,9 @@ const serializeAccountLink = (accountLink) => ({
     ? { financeAccountId: String(accountLink.financeAccountId) }
     : {}),
   currency: accountLink.currency,
+  ...(accountLink.cashAccountType
+    ? { cashAccountType: accountLink.cashAccountType }
+    : {}),
   status: accountLink.status,
   createdAt: accountLink.createdAt,
   updatedAt: accountLink.updatedAt,
@@ -365,6 +368,7 @@ export const createFinanceBankingService = ({
           primaryIdentityDigests,
           identityDigests,
           currency: account.currency,
+          cashAccountType: account.cash_account_type,
         },
         session,
       );
@@ -647,12 +651,24 @@ export const createFinanceBankingService = ({
   };
 
   const callback = async (req) => {
-    const state = requireCallbackValue(req.query?.state, 200);
+    const callbackInput =
+      req.method === 'POST' ? req.body : req.query;
+    if (
+      !callbackInput ||
+      typeof callbackInput !== 'object' ||
+      Array.isArray(callbackInput) ||
+      Object.keys(callbackInput).some(
+        (key) => !['state', 'code', 'error'].includes(key),
+      )
+    ) {
+      throw financeError(400, 'ENABLE_BANKING_CALLBACK_INVALID');
+    }
+    const state = requireCallbackValue(callbackInput.state, 200);
     if (!/^[A-Za-z0-9_-]{20,200}$/.test(state)) {
       throw financeError(400, 'ENABLE_BANKING_CALLBACK_INVALID');
     }
-    const code = req.query?.code;
-    const providerError = req.query?.error;
+    const code = callbackInput.code;
+    const providerError = callbackInput.error;
     if (
       (code !== undefined &&
         (typeof code !== 'string' || code.length === 0 || code.length > 4096)) ||
@@ -956,6 +972,7 @@ export const createFinanceBankingService = ({
 
   const getConsentStatus = async (req) => {
     const tenantId = req.life.tenant._id;
+    requireOwner(req.life.membership.role);
     const connectionId = requireConnectionId(req.params?.connectionId);
     const connection = await repository.findConnectionByTenantAndId(
       tenantId,

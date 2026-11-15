@@ -48,6 +48,10 @@ const financeAccountLinkSchema = new Schema(
       select: false,
     },
     currency: { type: String, required: true, match: /^[A-Z]{3}$/ },
+    cashAccountType: {
+      type: String,
+      enum: ['CACC', 'CASH', 'CARD', 'LOAN', 'SVGS', 'OTHR'],
+    },
     status: {
       type: String,
       enum: ['unlinked', 'linked', 'excluded', 'superseded', 'revoked'],

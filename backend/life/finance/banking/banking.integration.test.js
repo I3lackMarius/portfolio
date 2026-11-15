@@ -14,7 +14,7 @@ import FinanceAccount from '../models/financeAccountSchema.js';
 import { createFinanceBankingService } from './financeBankingService.js';
 
 const redirectUrl =
-  'https://portfolio.example.test/api/life/v1/finance/banking/callback';
+  'https://portfolio.example.test/private/modules/finance/banking/callback';
 const accountUid = '7c9eac7c-6e5f-45bf-91c3-0c560e30e6d9';
 const renewedAccountUid = '8d4a9b5b-1e4d-40bc-a687-2caad42f078e';
 const providerAccounts = (uid) => [
@@ -137,7 +137,8 @@ const createAuthorization = async ({ renewalConnectionId } = {}) => {
 const callback = (state, code, overrides = {}) =>
   service.callback(
     requestContext({
-      query: { state, code },
+      method: 'POST',
+      body: { state, code },
       ...overrides,
     }),
   );
@@ -338,6 +339,10 @@ test('account links require a tenant-owned matching Finance account and renew wi
     tenantId: tenant._id,
     connectionId: firstConnection._id,
   }).select('+providerAccountUidDigest');
+  const connectionDetails = await service.getConnection(
+    requestContext({ params: { connectionId: String(firstConnection._id) } }),
+  );
+  assert.equal(connectionDetails.accounts[0].cashAccountType, 'CACC');
 
   const tenantB = await tenantService.createSharedTenant('Other Synthetic Workspace');
   const memberContext = requestContext({
@@ -516,6 +521,16 @@ test('external consent closure revokes account links and they can be unlinked', 
     }),
   );
 
+  await assert.rejects(
+    () =>
+      service.getConsentStatus(
+        requestContext({
+          life: { tenant, membership: { role: 'member' } },
+          params: { connectionId },
+        }),
+      ),
+    { code: 'FINANCE_OWNER_REQUIRED' },
+  );
   sessionStatus = 'CLOSED';
   const consent = await service.getConsentStatus(
     requestContext({ params: { connectionId } }),

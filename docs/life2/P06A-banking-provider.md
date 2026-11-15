@@ -9,6 +9,9 @@ consent authorization, a protected callback, tenant-owned connections and
 account links, consent status and revocation, and contracts for the future
 read-only account-data calls.
 
+The authenticated React banking experience was subsequently completed in
+[P06C-banking-ui.md](./P06C-banking-ui.md).
+
 No live Enable Banking request was made during implementation or validation.
 All provider responses, keys, account references, consent codes, and session
 IDs used in tests are synthetic. No Production application, user credential,
@@ -80,13 +83,22 @@ Internal endpoints:
 | GET | `/api/life/v1/finance/banking/configuration?tenantId=<id>` | Non-secret provider availability |
 | GET | `/api/life/v1/finance/banking/aspsps?tenantId=<id>&country=FI&psuType=personal` | Live provider ASPSP catalog, fixed to AIS |
 | POST | `/api/life/v1/finance/banking/authorizations?tenantId=<id>` | Start consent; owner only |
-| GET | `/api/life/v1/finance/banking/callback?state=...&code=...` | Authenticated provider callback; workspace derived from stored state |
+| POST | `/api/life/v1/finance/banking/callback` | Authenticated callback exchange with `state` and `code` in the request body; workspace derived from stored state |
 | GET | `/api/life/v1/finance/banking/connections?tenantId=<id>` | Sanitized connection list |
 | GET | `/api/life/v1/finance/banking/connections/:connectionId?tenantId=<id>` | Sanitized connection and account-link details |
-| GET | `/api/life/v1/finance/banking/connections/:connectionId/consent?tenantId=<id>` | Refresh session consent state |
+| GET | `/api/life/v1/finance/banking/connections/:connectionId/consent?tenantId=<id>` | Refresh session consent state; owner only |
 | PUT | `/api/life/v1/finance/banking/connections/:connectionId/accounts/:accountLinkId?tenantId=<id>` | Link to an existing Finance account; owner only |
 | DELETE | `/api/life/v1/finance/banking/connections/:connectionId/accounts/:accountLinkId?tenantId=<id>` | Remove that mapping; owner only |
 | DELETE | `/api/life/v1/finance/banking/connections/:connectionId?tenantId=<id>` | Revoke provider session; owner only |
+
+The provider's registered `ENABLE_BANKING_REDIRECT_URL` must point to the
+authenticated React route
+`/private/modules/finance/banking/callback` on the deployed application
+origin, not directly to the JSON API endpoint above. The callback page removes
+`state` and `code` from browser history immediately, then sends them in a
+protected API POST body; that backend operation remains the authority for
+validating and persisting the one-time authorization. The legacy protected API
+GET remains available for compatibility.
 
 All tenant API routes use the existing authenticated Finance entitlement
 middleware and tenant context. The callback is authenticated but deliberately
@@ -111,7 +123,7 @@ The provider is off by default. Configuration is backend-only and never uses a
 | `ENABLE_BANKING_APP_ID` | Registered Enable Banking Application ID |
 | `ENABLE_BANKING_PRIVATE_KEY` | PEM string; literal `\n` sequences are expanded |
 | `ENABLE_BANKING_PRIVATE_KEY_PATH` | Optional explicitly configured external PEM path; mutually exclusive with inline PEM |
-| `ENABLE_BANKING_REDIRECT_URL` | Exact callback URL registered with Enable Banking |
+| `ENABLE_BANKING_REDIRECT_URL` | Exact authenticated React callback route registered with Enable Banking |
 | `ENABLE_BANKING_ENVIRONMENT` | `SANDBOX` or `PRODUCTION` |
 | `ENABLE_BANKING_DATA_ENCRYPTION_KEYS` | JSON keyring of base64-encoded 32-byte application keys |
 | `ENABLE_BANKING_ACTIVE_DATA_KEY_VERSION` | Active keyring version for AES-GCM and HMAC |
@@ -275,6 +287,6 @@ does not enable a public banking service.
 - [Whitelisting own accounts for restricted Production use](https://enablebanking.com/docs/api/linked-accounts/)
 - [Enable Banking FAQ](https://enablebanking.com/docs/faq/)
 
-P06A was the foundation for P06B. The P06B branch contains its implementation
-and remains local; no push, deployment, merge to `main`, or P06C work is
-included.
+P06A was the foundation for P06B and P06C. Those implementations are described
+in their respective reports; no push, deployment, or merge to `main` is
+included in this P06A report.

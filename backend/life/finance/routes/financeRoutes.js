@@ -27,6 +27,7 @@ const controller = createFinanceController({
 });
 
 router.get('/banking/callback', protect, controller.bankingCallback);
+router.post('/banking/callback', protect, controller.bankingCallback);
 router.use(protect, requireModuleEntitlement('finance'));
 
 const uploadImportFile = multer({

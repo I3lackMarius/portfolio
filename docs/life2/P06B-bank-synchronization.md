@@ -6,7 +6,8 @@ P06B is implemented on `life2/p06b-bank-synchronization`, based on the
 integrated P06A foundation. It adds owner-initiated AIS synchronization for
 already authorized, already mapped bank accounts, immutable bank-balance
 snapshots, idempotent sync runs, duplicate/review handling, and Finance API
-adapters.
+adapters. The React banking UI was implemented later in
+[P06C-banking-ui.md](./P06C-banking-ui.md).
 
 The provider is not called against Sandbox or Production in this milestone.
 All provider responses, accounts, transaction references, and credentials used
@@ -16,12 +17,14 @@ initiation, currency conversion, automatic reconciliation, or P06C UI work.
 ## Flow and safety boundaries
 
 The sync service is `backend/life/finance/banking/financeBankSyncService.js`.
-It verifies active tenant membership, Finance entitlement, and owner role; the
-global administrator flag is not an alternate authorization path. Before
-fetching, it verifies the authorized connection, current consent, account link,
-matching currency, and that the provider session still grants access to the
-linked account. Membership, mapping, and the fenced lease are checked again
-before any ledger or snapshot changes are committed.
+It verifies active tenant membership and Finance entitlement for every
+operation, and additionally requires the owner role for synchronization,
+mapping exclusion, and review decisions. The global administrator flag is not
+an alternate authorization path. Before fetching, it verifies the authorized
+connection, current consent, account link, matching currency, and that the
+provider session still grants access to the linked account. Membership,
+mapping, and the fenced lease are checked again before any ledger or snapshot
+changes are committed.
 
 Provider reads occur outside MongoDB transactions. The run is bounded to 40
 seconds, eight pages, and 500 transaction rows. A continuation-key cycle,
@@ -81,17 +84,19 @@ delete the Finance account or its ledger.
 ## API
 
 All routes are under the existing authenticated Finance router and require
-Finance entitlement. The synchronization and review services further enforce
-owner role and current membership.
+Finance entitlement. Current workspace members can read sync history, review
+candidates, and bank snapshots, consistently with Finance's read-only access.
+Synchronization, mapping exclusion, and review decisions require the current
+workspace owner role; read operations never grant mutation rights.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/api/life/v1/finance/banking/connections/:connectionId/accounts/:accountLinkId/sync?tenantId=<id>` | Start or replay a bounded initial, incremental, or explicit-range sync; requires `Idempotency-Key` |
-| GET | `/api/life/v1/finance/banking/connections/:connectionId/accounts/:accountLinkId/sync-runs?tenantId=<id>` | List tenant-scoped sync history |
-| GET | `/api/life/v1/finance/banking/review-candidates?tenantId=<id>` | List review candidates |
-| POST | `/api/life/v1/finance/banking/review-candidates/:candidateId/decision?tenantId=<id>` | Resolve a candidate with an explicit decision |
+| GET | `/api/life/v1/finance/banking/connections/:connectionId/accounts/:accountLinkId/sync-runs?tenantId=<id>` | List tenant-scoped sync history; Finance members |
+| GET | `/api/life/v1/finance/banking/review-candidates?tenantId=<id>` | List review candidates and safe matching Finance-movement summaries; Finance members |
+| POST | `/api/life/v1/finance/banking/review-candidates/:candidateId/decision?tenantId=<id>` | Resolve a candidate with an explicit decision; owner only |
 | PUT | `/api/life/v1/finance/banking/connections/:connectionId/accounts/:accountLinkId/exclusion?tenantId=<id>` | Exclude or re-include an account mapping |
-| GET | `/api/life/v1/finance/banking/accounts/:financeAccountId/balances?tenantId=<id>` | Return ledger balance, snapshots, and non-authoritative comparison |
+| GET | `/api/life/v1/finance/banking/accounts/:financeAccountId/balances?tenantId=<id>` | Return ledger balance, snapshots, and non-authoritative comparison; Finance members |
 
 Sync request modes are `initial`, `incremental`, and `range`. Initial and range
 requests require `from`; `to` defaults to the current date. Incremental requests
@@ -156,4 +161,4 @@ frontend-only and does not contact the banking provider.
 - Provider Sandbox availability and institution-specific behavior remain
   unverified. Production use requires the provider's separate approval and
   compliance process.
-- No push, deployment, merge to `main`, or P06C implementation is included.
+- No push, deployment, or merge to `main` is included in this P06B report.

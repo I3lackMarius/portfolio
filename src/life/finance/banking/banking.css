@@ -1,0 +1,433 @@
+.life-bank,
+.life-bank-review {
+  display: grid;
+  min-width: 0;
+  gap: 18px;
+}
+
+.life-bank__heading,
+.life-bank-connection__header,
+.life-bank-account__header,
+.life-bank-review-item__header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.life-bank__heading {
+  align-items: center;
+}
+
+.life-bank__heading h2,
+.life-bank-connection h3,
+.life-bank-account h4,
+.life-bank-review-item h3 {
+  margin: 0;
+}
+
+.life-bank__heading p:not(.life-eyebrow),
+.life-bank-connection__header p:not(.life-eyebrow),
+.life-bank-review-item__header p {
+  margin-top: 5px;
+  color: var(--life-muted);
+}
+
+.life-bank-notice,
+.life-bank-success,
+.life-bank-error {
+  border: 1px solid var(--life-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+
+.life-bank-notice {
+  background: var(--life-subtle);
+  color: var(--life-muted);
+}
+
+.life-bank-success {
+  border-color: color-mix(in srgb, var(--life-success) 35%, var(--life-line));
+  background: color-mix(in srgb, var(--life-success) 9%, var(--life-surface));
+  color: var(--life-success);
+}
+
+.life-bank-error,
+.life-bank-error code {
+  color: var(--life-danger);
+}
+
+.life-bank-error code {
+  overflow-wrap: anywhere;
+}
+
+.life-bank-muted {
+  color: var(--life-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.life-bank-connection-list,
+.life-bank-review-list {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.life-bank-connection,
+.life-bank-review-item {
+  min-width: 0;
+  border: 1px solid var(--life-line);
+  border-radius: 16px;
+  padding: 18px;
+  background: var(--life-surface);
+  box-shadow: var(--life-shadow);
+}
+
+.life-bank-connection__header h3 {
+  overflow-wrap: anywhere;
+}
+
+.life-bank-status {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  border: 1px solid var(--life-line);
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: var(--life-subtle);
+  color: var(--life-muted);
+  font-size: 11px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.life-bank-status[data-status="authorized"],
+.life-bank-status[data-status="linked"] {
+  border-color: color-mix(in srgb, var(--life-success) 35%, var(--life-line));
+  background: color-mix(in srgb, var(--life-success) 10%, var(--life-surface));
+  color: var(--life-success);
+}
+
+.life-bank-status[data-status="revocation_pending"],
+.life-bank-status[data-status="excluded"],
+.life-bank-status[data-status="unlinked"] {
+  border-color: color-mix(in srgb, var(--life-muted) 35%, var(--life-line));
+  background: color-mix(in srgb, var(--life-muted) 9%, var(--life-surface));
+  color: var(--life-muted);
+}
+
+.life-bank-status[data-status="expired"],
+.life-bank-status[data-status="revoked"],
+.life-bank-status[data-status="error"],
+.life-bank-status[data-status="superseded"] {
+  border-color: color-mix(in srgb, var(--life-danger) 35%, var(--life-line));
+  background: color-mix(in srgb, var(--life-danger) 8%, var(--life-surface));
+  color: var(--life-danger);
+}
+
+.life-bank-connection__actions,
+.life-bank-actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.life-bank-connection__actions {
+  margin-top: 15px;
+}
+
+.life-bank-connection__count {
+  margin-left: auto;
+  color: var(--life-muted);
+  font-size: 11px;
+}
+
+.life-bank-connection__details {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-top: 16px;
+  border-top: 1px solid var(--life-line);
+  padding-top: 16px;
+}
+
+.life-bank-account {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  border: 1px solid var(--life-line);
+  border-left: 3px solid var(--life-module-accent);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--life-canvas);
+}
+
+.life-bank-account__header p {
+  margin-top: 4px;
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-bank-account__header h4,
+.life-bank-subpanel h4 {
+  overflow-wrap: anywhere;
+}
+
+.life-bank-mapping,
+.life-bank-create-form,
+.life-bank-connect-form,
+.life-bank-authorization-review {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.life-bank-create-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+
+.life-bank-create-form > p,
+.life-bank-create-form > .life-bank-actions {
+  grid-column: 1 / -1;
+}
+
+.life-bank-retry-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--life-subtle);
+}
+
+.life-bank-retry-link p {
+  max-width: 620px;
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-bank-subpanel {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  border-top: 1px solid var(--life-line);
+  padding-top: 14px;
+}
+
+.life-bank-subpanel > p {
+  margin: 0;
+}
+
+.life-bank-sync-form,
+.life-bank-catalog-form {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.life-bank-sync-form__actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+
+.life-bank-run-list,
+.life-bank-snapshot-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.life-bank-run-list li,
+.life-bank-snapshot-list li {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 14px;
+  border-bottom: 1px solid var(--life-line);
+  padding: 9px 0;
+  font-size: 11px;
+}
+
+.life-bank-run-list li > div:first-child {
+  display: grid;
+  min-width: 140px;
+  gap: 4px;
+}
+
+.life-bank-run-list li > div:first-child span,
+.life-bank-run-list__meta,
+.life-bank-snapshot-list small {
+  color: var(--life-muted);
+}
+
+.life-bank-run-list__meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.life-bank-run-list__meta code {
+  color: var(--life-danger);
+  overflow-wrap: anywhere;
+}
+
+.life-bank-balance-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.life-bank-balance-grid > div {
+  min-width: 0;
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--life-subtle);
+}
+
+.life-bank-balance-grid dt {
+  color: var(--life-muted);
+  font-size: 11px;
+}
+
+.life-bank-balance-grid dd {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.life-bank-balance-grid small {
+  color: var(--life-muted);
+  font-size: 10px;
+}
+
+.life-bank-snapshot-list li {
+  align-items: center;
+}
+
+.life-bank-snapshot-list strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.life-bank-review-item__header {
+  align-items: center;
+}
+
+.life-bank-review-item__header > div {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.life-bank-review-item__header > strong {
+  flex: 0 0 auto;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.life-bank-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 16px 0;
+}
+
+.life-bank-review-meta > div {
+  min-width: 0;
+}
+
+.life-bank-review-meta dt {
+  color: var(--life-muted);
+  font-size: 10px;
+}
+
+.life-bank-review-meta dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.life-bank-review-matches {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.life-bank-review-matches h4 {
+  margin: 0;
+}
+
+.life-bank-modal-copy,
+.life-bank-authorization-review > p {
+  margin-bottom: 12px;
+  color: var(--life-muted);
+  line-height: 1.55;
+}
+
+.life-bank-callback {
+  display: grid;
+  max-width: 760px;
+  gap: 14px;
+}
+
+.life-bank-callback > p:not(.life-eyebrow) {
+  color: var(--life-muted);
+}
+
+.life-bank-callback .life-button {
+  width: fit-content;
+  text-decoration: none;
+}
+
+@media (max-width: 680px) {
+  .life-bank__heading,
+  .life-bank-connection__header,
+  .life-bank-account__header,
+  .life-bank-review-item__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .life-bank-connection__count {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .life-bank-create-form,
+  .life-bank-sync-form,
+  .life-bank-catalog-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .life-bank-create-form > p,
+  .life-bank-create-form > .life-bank-actions,
+  .life-bank-sync-form__actions {
+    grid-column: auto;
+  }
+
+  .life-bank-review-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

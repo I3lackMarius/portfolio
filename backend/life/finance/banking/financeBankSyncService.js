@@ -71,7 +71,7 @@ const serializeRun = (run) => ({
   createdAt: run.createdAt,
 });
 
-const serializeCandidate = (candidate) => ({
+const serializeCandidate = (candidate, candidateTransactions = []) => ({
   id: String(candidate._id),
   connectionId: String(candidate.connectionId),
   accountLinkId: String(candidate.accountLinkId),
@@ -84,6 +84,18 @@ const serializeCandidate = (candidate) => ({
     ? { transaction: candidate.normalizedTransaction }
     : {}),
   candidateTransactionIds: (candidate.candidateTransactionIds ?? []).map(String),
+  candidateTransactions: candidateTransactions.map((transaction) => ({
+    id: String(transaction._id),
+    amountMinor: transaction.amountMinor,
+    currency: transaction.currency,
+    direction: transaction.direction,
+    bookingDate: transaction.bookingDate,
+    description: transaction.description,
+    ...(transaction.counterparty
+      ? { counterparty: transaction.counterparty }
+      : {}),
+    status: transaction.status,
+  })),
   ...(candidate.resolutionTransactionId
     ? { resolutionTransactionId: String(candidate.resolutionTransactionId) }
     : {}),
@@ -173,7 +185,7 @@ export const createFinanceBankSyncService = ({
   runTransaction = runFinanceTransaction,
   now = () => new Date(),
 } = {}) => {
-  const requireCurrentOwner = async (userId, tenantId) => {
+  const requireCurrentFinanceAccess = async (userId, tenantId) => {
     const context =
       await membershipService.resolveActiveMembershipAndTenant(
         userId,
@@ -186,6 +198,11 @@ export const createFinanceBankSyncService = ({
       'finance',
     );
     if (!access.allowed) throw financeError(403, 'MODULE_ACCESS_DENIED');
+    return context;
+  };
+
+  const requireCurrentOwner = async (userId, tenantId) => {
+    const context = await requireCurrentFinanceAccess(userId, tenantId);
     requireOwner(context.membership.role);
   };
 
@@ -1089,7 +1106,7 @@ export const createFinanceBankSyncService = ({
 
   const listRuns = async (req) => {
     const tenantId = req.life.tenant._id;
-    await requireCurrentOwner(req.user._id, tenantId);
+    await requireCurrentFinanceAccess(req.user._id, tenantId);
     const connectionId = requireResourceId(req.params?.connectionId);
     const accountLinkId = requireResourceId(req.params?.accountLinkId);
     const { limit, cursor } = requirePage(req.query);
@@ -1117,7 +1134,7 @@ export const createFinanceBankSyncService = ({
 
   const listCandidates = async (req) => {
     const tenantId = req.life.tenant._id;
-    await requireCurrentOwner(req.user._id, tenantId);
+    await requireCurrentFinanceAccess(req.user._id, tenantId);
     const connectionId = requireResourceId(req.query?.connectionId);
     const accountLinkId =
       req.query?.accountLinkId === undefined
@@ -1137,8 +1154,41 @@ export const createFinanceBankSyncService = ({
     });
     const hasMore = items.length > limit;
     const visible = hasMore ? items.slice(0, limit) : items;
+    const accountGroups = new Map();
+    for (const candidate of visible) {
+      const accountId = String(candidate.financeAccountId);
+      if (!accountGroups.has(accountId)) accountGroups.set(accountId, new Set());
+      for (const transactionId of candidate.candidateTransactionIds ?? []) {
+        accountGroups.get(accountId).add(String(transactionId));
+      }
+    }
+    const transactionGroups = await Promise.all(
+      [...accountGroups].map(async ([accountId, transactionIds]) => [
+        accountId,
+        await transactionRepository.findForBankReview({
+          tenantId,
+          accountId,
+          transactionIds: [...transactionIds],
+        }),
+      ]),
+    );
+    const transactionsByAccount = new Map(
+      transactionGroups.map(([accountId, transactions]) => [
+        accountId,
+        new Map(transactions.map((transaction) => [String(transaction._id), transaction])),
+      ]),
+    );
     return {
-      items: visible.map(serializeCandidate),
+      items: visible.map((candidate) => {
+        const transactions =
+          transactionsByAccount.get(String(candidate.financeAccountId));
+        return serializeCandidate(
+          candidate,
+          (candidate.candidateTransactionIds ?? [])
+            .map((id) => transactions?.get(String(id)))
+            .filter(Boolean),
+        );
+      }),
       ...(hasMore ? { nextCursor: String(visible.at(-1)._id) } : {}),
     };
   };
@@ -1402,7 +1452,7 @@ export const createFinanceBankSyncService = ({
 
   const listBalances = async (req) => {
     const tenantId = req.life.tenant._id;
-    await requireCurrentOwner(req.user._id, tenantId);
+    await requireCurrentFinanceAccess(req.user._id, tenantId);
     const accountId = requireResourceId(req.params?.financeAccountId);
     const account = await accountRepository.findByTenantAndId(
       tenantId,
@@ -1414,15 +1464,15 @@ export const createFinanceBankSyncService = ({
       accountId,
     );
     const asOf = today(now());
-    const ledger = await (async () => {
+    const calculateLedger = async (targetDate) => {
       if (account.openingBalanceMinor === undefined) return null;
-      if (account.openingDate > asOf) return null;
+      if (account.openingDate > targetDate) return null;
       let amount = BigInt(account.openingBalanceMinor);
       const cursor = transactionRepository.findBookedForAccountAfter(
         tenantId,
         accountId,
         account.openingDate,
-        asOf,
+        targetDate,
       );
       try {
         for await (const transaction of cursor) {
@@ -1438,20 +1488,34 @@ export const createFinanceBankSyncService = ({
         throw financeError(422, 'FINANCE_TOTAL_OUT_OF_RANGE');
       }
       return Number(amount);
-    })();
+    };
+    const ledger = await calculateLedger(asOf);
     const closingBookedBalance = snapshots.find(
       (snapshot) =>
         snapshot.balanceType === 'CLBD' &&
-        snapshot.currency === account.currency,
+        snapshot.currency === account.currency &&
+        snapshot.referenceDate,
     );
+    const comparisonLedger = closingBookedBalance
+      ? await calculateLedger(closingBookedBalance.referenceDate)
+      : null;
     const difference =
-      ledger === null || !closingBookedBalance
+      comparisonLedger === null || !closingBookedBalance
         ? undefined
-        : safeDifference(ledger, closingBookedBalance.amountMinor);
+        : safeDifference(
+            comparisonLedger,
+            closingBookedBalance.amountMinor,
+          );
     const ledgerUnavailableReason =
       account.openingBalanceMinor === undefined
         ? 'opening_balance_required'
         : 'before_opening_date';
+    const comparisonUnavailableReason =
+      !closingBookedBalance
+        ? 'dated_closing_booked_balance_required'
+        : comparisonLedger === null
+          ? ledgerUnavailableReason
+          : 'comparison_out_of_range';
     return {
       accountId: String(accountId),
       currency: account.currency,
@@ -1468,27 +1532,21 @@ export const createFinanceBankSyncService = ({
           : {}),
         capturedAt: snapshot.capturedAt,
         syncRunId: String(snapshot.syncRunId),
-        ...(ledger !== null &&
-        snapshot.balanceType === 'CLBD' &&
-        snapshot.currency === account.currency
-          ? {
-              ...(safeDifference(ledger, snapshot.amountMinor) === undefined
-                ? {}
-                : {
-                    differenceMinor: safeDifference(
-                      ledger,
-                      snapshot.amountMinor,
-                    ),
-                  }),
-            }
-          : {}),
       })),
       comparison:
-        ledger === null || !closingBookedBalance || difference === undefined
-          ? { status: 'unavailable' }
+        comparisonLedger === null ||
+        !closingBookedBalance ||
+        difference === undefined
+          ? {
+              status: 'unavailable',
+              reason: comparisonUnavailableReason,
+            }
           : {
               status: 'comparison_only',
               balanceType: 'CLBD',
+              referenceDate: closingBookedBalance.referenceDate,
+              ledgerAmountMinor: comparisonLedger,
+              bankAmountMinor: closingBookedBalance.amountMinor,
               differenceMinor: difference,
               note: 'A difference is not a reconciliation decision.',
             },

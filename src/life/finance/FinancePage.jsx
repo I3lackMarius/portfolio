@@ -3,6 +3,8 @@ import i18next from "i18next";
 import { Button, DataTable, MetricCard, Modal, ModuleTheme, TextField } from "../components/index.js";
 import { useLife } from "../LifeProvider.jsx";
 import FinanceImportPanel from "./FinanceImportPanel.jsx";
+import { BankingPage } from "./banking/BankingPage.jsx";
+import { BankReviewPanel } from "./banking/BankReviewPanel.jsx";
 import { financeApi } from "./financeApi.js";
 import {
   financeMinorToDecimalInput,
@@ -21,6 +23,7 @@ const textByLocale = {
     accounts: "Accounts",
     review: "Review",
     import: "Import",
+    banking: "Banking",
     addAccount: "Add account",
     addMovement: "Add movement",
     addTransfer: "Transfer",
@@ -114,6 +117,7 @@ const textByLocale = {
     accounts: "Conti",
     review: "Da controllare",
     import: "Importa",
+    banking: "Banche",
     addAccount: "Aggiungi conto",
     addMovement: "Aggiungi movimento",
     addTransfer: "Trasferimento",
@@ -249,7 +253,19 @@ const FinancePage = () => {
   const [movementKind, setMovementKind] = useState("expense");
   const [correctionKind, setCorrectionKind] = useState("expense");
   const idempotencyRef = useRef(new Map());
+  const activeFinanceTabRef = useRef(null);
   const isOwner = context?.membership?.role === "owner";
+
+  useEffect(() => {
+    const revealActiveTab = () =>
+      activeFinanceTabRef.current?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+      });
+    revealActiveTab();
+    window.addEventListener("resize", revealActiveTab);
+    return () => window.removeEventListener("resize", revealActiveTab);
+  }, [activeView]);
 
   const reload = useCallback(() => {
     setReloadKey((current) => current + 1);
@@ -603,12 +619,14 @@ const FinancePage = () => {
           ["accounts", text.accounts],
           ["review", text.review],
           ["import", text.import],
+          ["banking", text.banking],
         ].map(([key, label]) => (
           <button
             aria-current={activeView === key ? "page" : undefined}
             className={activeView === key ? "is-active" : ""}
             key={key}
             onClick={() => setActiveView(key)}
+            ref={activeView === key ? activeFinanceTabRef : undefined}
             type="button"
           >
             {label}
@@ -876,6 +894,21 @@ const FinancePage = () => {
         isOwner={isOwner}
         tenantId={selectedTenantId}
       />
+      <BankReviewPanel
+        accounts={accounts}
+        active={activeView === "review"}
+        isOwner={isOwner}
+        tenantId={selectedTenantId}
+      />
+      {activeView === "banking" && (
+        <BankingPage
+          accounts={accounts}
+          isOwner={isOwner}
+          key={selectedTenantId}
+          onDataChanged={reload}
+          tenantId={selectedTenantId}
+        />
+      )}
 
       <Modal
         actions={null}

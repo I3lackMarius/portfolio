@@ -153,6 +153,28 @@ export const financeTransactionRepository = {
     );
   },
 
+  findForBankReview({ tenantId, accountId, transactionIds }) {
+    const tenant = requireTenantId(tenantId);
+    if (
+        !mongoose.isValidObjectId(accountId) ||
+        !Array.isArray(transactionIds) ||
+        transactionIds.length > 50 ||
+        transactionIds.some((id) => !mongoose.isValidObjectId(id))
+    ) {
+        return Promise.resolve([]);
+    }
+    if (transactionIds.length === 0) return Promise.resolve([]);
+    return FinanceTransaction.find({
+        tenantId: tenant,
+        accountId,
+        _id: { $in: transactionIds },
+    })
+        .select(
+          '_id amountMinor currency direction bookingDate description counterparty status',
+        )
+        .lean();
+  },
+
   findCandidatesByTenantAccount(
     tenantId,
     accountId,

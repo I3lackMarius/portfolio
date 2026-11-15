@@ -32,6 +32,7 @@ import {
 } from "./life/PlatformShell.jsx";
 import { OverviewPage } from "./life/overview/OverviewPage.jsx";
 import { LifeProvider } from "./life/LifeProvider.jsx";
+import { BankingCallbackPage } from "./life/finance/banking/BankingCallbackPage.jsx";
 import { api } from "./services/api.js";
 import { loadLocaleResources } from "./services/contentLoader.js";
 
@@ -201,6 +202,10 @@ const App = () => {
                   element={<OverviewPreviewRoute />}
                 />
               )}
+              <Route
+                path="modules/finance/banking/callback"
+                element={<BankingCallbackPage />}
+              />
               <Route path="modules/:moduleKey" element={<ModulePage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<PrivateNotFoundPage />} />

@@ -1,0 +1,454 @@
+{
+  "measuredAt": "2026-11-15T21:57:19.388Z",
+  "responsiveResults": [
+    {
+      "innerWidth": 320,
+      "innerHeight": 568,
+      "documentWidth": 320,
+      "shellWidth": 320,
+      "sidebarWidth": 0,
+      "contentWidth": 320,
+      "mainWidth": 320,
+      "navigationMode": "drawer",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "documentWidth": 390,
+      "shellWidth": 390,
+      "sidebarWidth": 0,
+      "contentWidth": 390,
+      "mainWidth": 390,
+      "navigationMode": "drawer",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 430,
+      "innerHeight": 932,
+      "documentWidth": 430,
+      "shellWidth": 430,
+      "sidebarWidth": 0,
+      "contentWidth": 430,
+      "mainWidth": 430,
+      "navigationMode": "drawer",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 768,
+      "innerHeight": 1024,
+      "documentWidth": 768,
+      "shellWidth": 768,
+      "sidebarWidth": 76,
+      "contentWidth": 692,
+      "mainWidth": 692,
+      "navigationMode": "compact",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 820,
+      "innerHeight": 1180,
+      "documentWidth": 820,
+      "shellWidth": 820,
+      "sidebarWidth": 76,
+      "contentWidth": 744,
+      "mainWidth": 744,
+      "navigationMode": "compact",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1024,
+      "innerHeight": 768,
+      "documentWidth": 1024,
+      "shellWidth": 1024,
+      "sidebarWidth": 76,
+      "contentWidth": 948,
+      "mainWidth": 948,
+      "navigationMode": "compact",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1280,
+      "innerHeight": 720,
+      "documentWidth": 1280,
+      "shellWidth": 1280,
+      "sidebarWidth": 220,
+      "contentWidth": 1060,
+      "mainWidth": 1060,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "documentWidth": 1440,
+      "shellWidth": 1440,
+      "sidebarWidth": 220,
+      "contentWidth": 1220,
+      "mainWidth": 1220,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1920,
+      "innerHeight": 1080,
+      "documentWidth": 1920,
+      "shellWidth": 1920,
+      "sidebarWidth": 220,
+      "contentWidth": 1700,
+      "mainWidth": 1700,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 2560,
+      "innerHeight": 1440,
+      "documentWidth": 2560,
+      "shellWidth": 2560,
+      "sidebarWidth": 220,
+      "contentWidth": 2340,
+      "mainWidth": 2340,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "light",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 320,
+      "innerHeight": 568,
+      "documentWidth": 320,
+      "shellWidth": 320,
+      "sidebarWidth": 0,
+      "contentWidth": 320,
+      "mainWidth": 320,
+      "navigationMode": "drawer",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "documentWidth": 390,
+      "shellWidth": 390,
+      "sidebarWidth": 0,
+      "contentWidth": 390,
+      "mainWidth": 390,
+      "navigationMode": "drawer",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 430,
+      "innerHeight": 932,
+      "documentWidth": 430,
+      "shellWidth": 430,
+      "sidebarWidth": 0,
+      "contentWidth": 430,
+      "mainWidth": 430,
+      "navigationMode": "drawer",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 768,
+      "innerHeight": 1024,
+      "documentWidth": 768,
+      "shellWidth": 768,
+      "sidebarWidth": 76,
+      "contentWidth": 692,
+      "mainWidth": 692,
+      "navigationMode": "compact",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 820,
+      "innerHeight": 1180,
+      "documentWidth": 820,
+      "shellWidth": 820,
+      "sidebarWidth": 76,
+      "contentWidth": 744,
+      "mainWidth": 744,
+      "navigationMode": "compact",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1024,
+      "innerHeight": 768,
+      "documentWidth": 1024,
+      "shellWidth": 1024,
+      "sidebarWidth": 76,
+      "contentWidth": 948,
+      "mainWidth": 948,
+      "navigationMode": "compact",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1280,
+      "innerHeight": 720,
+      "documentWidth": 1280,
+      "shellWidth": 1280,
+      "sidebarWidth": 220,
+      "contentWidth": 1060,
+      "mainWidth": 1060,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "documentWidth": 1440,
+      "shellWidth": 1440,
+      "sidebarWidth": 220,
+      "contentWidth": 1220,
+      "mainWidth": 1220,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1920,
+      "innerHeight": 1080,
+      "documentWidth": 1920,
+      "shellWidth": 1920,
+      "sidebarWidth": 220,
+      "contentWidth": 1700,
+      "mainWidth": 1700,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 2560,
+      "innerHeight": 1440,
+      "documentWidth": 2560,
+      "shellWidth": 2560,
+      "sidebarWidth": 220,
+      "contentWidth": 2340,
+      "mainWidth": 2340,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "documentWidth": 390,
+      "shellWidth": 390,
+      "sidebarWidth": 0,
+      "contentWidth": 390,
+      "mainWidth": 390,
+      "navigationMode": "drawer",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    },
+    {
+      "innerWidth": 1920,
+      "innerHeight": 1080,
+      "documentWidth": 1920,
+      "shellWidth": 1920,
+      "sidebarWidth": 220,
+      "contentWidth": 1700,
+      "mainWidth": 1700,
+      "navigationMode": "desktop",
+      "navigationOpen": false,
+      "theme": "dark",
+      "pageErrors": 0,
+      "consoleErrors": 0,
+      "failedRequests": 0
+    }
+  ],
+  "diagnostics": [
+    {
+      "scenario": "browser-context-1",
+      "pageErrors": [],
+      "consoleErrorCount": 0,
+      "consoleErrorSamples": [],
+      "expectedAuthConsoleErrors": 3,
+      "failedRequests": [],
+      "cancelledRequests": [
+        "GET http://127.0.0.1:5174/assets/tech/javascript.png: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5174/assets/tech/reactjs.png: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/accounts/6afa2ab06a5414356acf138a/balances: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/connections/6afa2ab66a5414356acf148f/accounts/6afa2ab66a5414356acf1492/sync-runs: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/accounts/6afa2ab06a5414356acf138a/balances: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/connections/6afa2ab66a5414356acf148f/accounts/6afa2ab66a5414356acf1492/sync-runs: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/accounts/6afa2ab76a5414356acf1566/balances: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/connections/6afa2ab66a5414356acf148f/accounts/6afa2ab66a5414356acf1495/sync-runs: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/accounts/6afa2ab06a5414356acf138a/balances: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/connections/6afa2ab66a5414356acf148f/accounts/6afa2ab66a5414356acf1492/sync-runs: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/accounts/6afa2ab76a5414356acf1566/balances: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/connections/6afa2ab66a5414356acf148f/accounts/6afa2ab66a5414356acf1495/sync-runs: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5002/api/life/v1/finance/banking/review-candidates: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5174/assets/PERNappDemoFrontend.gif: net::ERR_ABORTED",
+        "GET http://127.0.0.1:5174/assets/photocard.gif: net::ERR_ABORTED"
+      ],
+      "blockedExternalRequests": [
+        "GET https://fonts.googleapis.com/css2",
+        "GET https://flagsapi.com/GB/flat/24.png",
+        "GET https://fonts.googleapis.com/css2",
+        "GET https://fonts.googleapis.com/css2",
+        "GET https://fonts.googleapis.com/css2",
+        "GET https://fonts.googleapis.com/css2",
+        "GET https://flagsapi.com/GB/flat/24.png",
+        "GET https://fonts.googleapis.com/css2"
+      ],
+      "httpErrors": [
+        {
+          "path": "/api/auth/me",
+          "status": 401
+        },
+        {
+          "path": "/api/auth/me",
+          "status": 401
+        },
+        {
+          "path": "/api/auth/me",
+          "status": 401
+        }
+      ],
+      "blockedExternalConsoleErrors": 8
+    },
+    {
+      "scenario": "browser-context-2",
+      "pageErrors": [],
+      "consoleErrorCount": 0,
+      "consoleErrorSamples": [],
+      "expectedAuthConsoleErrors": 1,
+      "failedRequests": [],
+      "cancelledRequests": [],
+      "blockedExternalRequests": [
+        "GET https://fonts.googleapis.com/css2"
+      ],
+      "httpErrors": [
+        {
+          "path": "/api/auth/me",
+          "status": 401
+        }
+      ],
+      "blockedExternalConsoleErrors": 1
+    },
+    {
+      "scenario": "browser-context-3",
+      "pageErrors": [],
+      "consoleErrorCount": 0,
+      "consoleErrorSamples": [],
+      "expectedAuthConsoleErrors": 1,
+      "failedRequests": [],
+      "cancelledRequests": [],
+      "blockedExternalRequests": [
+        "GET https://fonts.googleapis.com/css2",
+        "GET https://fonts.googleapis.com/css2"
+      ],
+      "httpErrors": [
+        {
+          "path": "/api/auth/me",
+          "status": 401
+        }
+      ],
+      "blockedExternalConsoleErrors": 2
+    },
+    {
+      "scenario": "browser-context-4",
+      "pageErrors": [],
+      "consoleErrorCount": 0,
+      "consoleErrorSamples": [],
+      "expectedAuthConsoleErrors": 1,
+      "failedRequests": [],
+      "cancelledRequests": [],
+      "blockedExternalRequests": [
+        "GET https://fonts.googleapis.com/css2",
+        "GET https://fonts.googleapis.com/css2"
+      ],
+      "httpErrors": [
+        {
+          "path": "/api/auth/me",
+          "status": 401
+        }
+      ],
+      "blockedExternalConsoleErrors": 2
+    }
+  ],
+  "screenshotFiles": [
+    "docs/life2/screenshots/p06c-desktop-1920x1080-light.png",
+    "docs/life2/screenshots/p06c-laptop-1280x720-dark.png",
+    "docs/life2/screenshots/p06c-tablet-820x1180-light.png",
+    "docs/life2/screenshots/p06c-mobile-390x844-light.png",
+    "docs/life2/screenshots/p06c-mobile-390x844-dark-drawer.png",
+    "docs/life2/screenshots/p06c-desktop-1440x900-user-menu.png"
+  ]
+}
