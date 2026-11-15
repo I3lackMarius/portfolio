@@ -33,6 +33,9 @@ let FinanceAsset;
 let FinanceAssetValuation;
 let FinanceLiability;
 let FinanceLiabilityValuation;
+let FinanceInvestmentPortfolio;
+let FinanceInvestmentOperation;
+let FinanceInvestmentValuation;
 let mongo;
 let server;
 let baseUrl;
@@ -159,6 +162,9 @@ before(
       FinanceAssetValuation,
       FinanceLiability,
       FinanceLiabilityValuation,
+      FinanceInvestmentPortfolio,
+      FinanceInvestmentOperation,
+      FinanceInvestmentValuation,
     ] = await Promise.all([
       import('../../models/User.js').then((module) => module.default),
       import('../../models/Session.js').then((module) => module.default),
@@ -215,6 +221,15 @@ before(
       import('./models/financeLiabilityValuationSchema.js').then(
         (module) => module.default,
       ),
+      import('./models/financeInvestmentPortfolioSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeInvestmentOperationSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeInvestmentValuationSchema.js').then(
+        (module) => module.default,
+      ),
     ]);
     app = (await import('../../app.js')).default;
     await Promise.all(
@@ -240,6 +255,9 @@ before(
         FinanceAssetValuation,
         FinanceLiability,
         FinanceLiabilityValuation,
+        FinanceInvestmentPortfolio,
+        FinanceInvestmentOperation,
+        FinanceInvestmentValuation,
       ].map((model) => model.init()),
     );
 
@@ -276,6 +294,9 @@ beforeEach(async () => {
     FinanceAssetValuation.deleteMany({}),
     FinanceLiability.deleteMany({}),
     FinanceLiabilityValuation.deleteMany({}),
+    FinanceInvestmentPortfolio.deleteMany({}),
+    FinanceInvestmentOperation.deleteMany({}),
+    FinanceInvestmentValuation.deleteMany({}),
   ]);
   owner = await User.create({
     name: 'Synthetic Finance Owner',
@@ -597,6 +618,328 @@ test('balance sheet keeps valuation history, currencies, tenant access and net w
       liabilityId: liability.id,
     }),
     2,
+  );
+});
+
+test('investment portfolios enforce exact trades, idempotency, ownership and net-worth integration', async () => {
+  const ownerAuth = await authenticate(owner.email);
+  const memberAuth = await authenticate(member.email);
+  const outsiderAuth = await authenticate(outsider.email);
+  const date = financeDateOffset(0);
+  const createdPortfolio = await request(ownerAuth, '/investments', {
+    method: 'POST',
+    body: { name: 'Synthetic Index Portfolio', currency: 'EUR' },
+    key: 'investment-portfolio-create-001',
+  });
+  assert.equal(createdPortfolio.status, 201);
+  const portfolio = await readJson(createdPortfolio);
+  const portfolioReplay = await request(ownerAuth, '/investments', {
+    method: 'POST',
+    body: { name: 'Synthetic Index Portfolio', currency: 'EUR' },
+    key: 'investment-portfolio-create-001',
+  });
+  assert.equal((await readJson(portfolioReplay)).id, portfolio.id);
+  assert.equal(
+    (
+      await request(memberAuth, '/investments', {
+        method: 'POST',
+        body: { name: 'Forbidden portfolio', currency: 'EUR' },
+        key: 'investment-portfolio-member-create-001',
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await request(outsiderAuth, '/investments')).status, 403);
+
+  const contributionInput = {
+    kind: 'contribution',
+    operationDate: date,
+    amount: '100.00',
+  };
+  const contributionResponse = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: contributionInput,
+      key: 'investment-contribution-001',
+    },
+  );
+  assert.equal(contributionResponse.status, 201);
+  const contribution = await readJson(contributionResponse);
+  assert.equal(contribution.cashDeltaMinor, 10000);
+  const contributionReplay = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: contributionInput,
+      key: 'investment-contribution-001',
+    },
+  );
+  assert.equal((await readJson(contributionReplay)).id, contribution.id);
+  const reusedKey = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: { ...contributionInput, amount: '101.00' },
+      key: 'investment-contribution-001',
+    },
+  );
+  assert.equal(reusedKey.status, 409);
+
+  const buyInput = {
+    kind: 'buy',
+    operationDate: date,
+    symbol: 'SYN',
+    instrumentName: 'Synthetic Index Fund',
+    quantity: '3',
+    unitPrice: '10.00',
+    fees: '1.00',
+  };
+  const buyResponse = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: buyInput,
+      key: 'investment-buy-001',
+    },
+  );
+  assert.equal(buyResponse.status, 201);
+  assert.equal((await readJson(buyResponse)).cashDeltaMinor, -3100);
+
+  const overspend = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        ...buyInput,
+        quantity: '7',
+        unitPrice: '10.00',
+      },
+      key: 'investment-overspend-001',
+    },
+  );
+  assert.equal(overspend.status, 409);
+  assert.equal(
+    (await readJson(overspend)).code,
+    'FINANCE_INVESTMENT_CASH_NEGATIVE',
+  );
+
+  const sellInput = {
+    kind: 'sell',
+    operationDate: date,
+    symbol: 'SYN',
+    instrumentName: 'Synthetic Index Fund',
+    quantity: '1',
+    unitPrice: '12.00',
+    fees: '0.50',
+  };
+  const sellResponse = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: sellInput,
+      key: 'investment-sell-001',
+    },
+  );
+  assert.equal(sellResponse.status, 201);
+  assert.equal((await readJson(sellResponse)).cashDeltaMinor, 1150);
+  const uncoveredSale = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: { ...sellInput, quantity: '3' },
+      key: 'investment-uncovered-sale-001',
+    },
+  );
+  assert.equal(uncoveredSale.status, 409);
+  assert.equal(
+    (await readJson(uncoveredSale)).code,
+    'FINANCE_INVESTMENT_HOLDING_NEGATIVE',
+  );
+
+  const valuationResponse = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/valuations`,
+    {
+      method: 'POST',
+      body: { value: '24.00', valuationDate: date },
+      key: 'investment-valuation-001',
+    },
+  );
+  assert.equal(valuationResponse.status, 201);
+  const duplicateValuation = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/valuations`,
+    {
+      method: 'POST',
+      body: { value: '25.00', valuationDate: date },
+      key: 'investment-valuation-duplicate-001',
+    },
+  );
+  assert.equal(duplicateValuation.status, 409);
+  assert.equal(
+    (await readJson(duplicateValuation)).code,
+    'FINANCE_VALUATION_DATE_ALREADY_EXISTS',
+  );
+
+  const listResponse = await request(
+    memberAuth,
+    `/investments?asOf=${date}&includeArchived=true`,
+  );
+  assert.equal(listResponse.status, 200);
+  const listed = await readJson(listResponse);
+  assert.equal(listed.portfolios.length, 1);
+  const summary = listed.portfolios[0];
+  assert.equal(summary.cashBalanceMinor, 8050);
+  assert.equal(summary.securitiesValueMinor, 2400);
+  assert.equal(summary.totalValueMinor, 10450);
+  assert.equal(summary.profitLossMinor, 450);
+  assert.deepEqual(summary.positions, [
+    { symbol: 'SYN', instrumentName: 'Synthetic Index Fund', quantityAtoms: 200000000 },
+  ]);
+
+  const stalePortfolioResponse = await request(ownerAuth, '/investments', {
+    method: 'POST',
+    body: { name: 'Stale valuation portfolio', currency: 'USD' },
+    key: 'investment-stale-portfolio-001',
+  });
+  assert.equal(stalePortfolioResponse.status, 201);
+  const stalePortfolio = await readJson(stalePortfolioResponse);
+  const staleContribution = await request(
+    ownerAuth,
+    `/investments/${stalePortfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: { kind: 'contribution', operationDate: date, amount: '20.00' },
+      key: 'investment-stale-contribution-001',
+    },
+  );
+  assert.equal(staleContribution.status, 201);
+  const staleBuy = await request(
+    ownerAuth,
+    `/investments/${stalePortfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        kind: 'buy',
+        operationDate: date,
+        symbol: 'OLD',
+        instrumentName: 'Outdated Fund Valuation',
+        quantity: '1',
+        unitPrice: '10.00',
+      },
+      key: 'investment-stale-buy-001',
+    },
+  );
+  assert.equal(staleBuy.status, 201);
+  const oldValuation = await request(
+    ownerAuth,
+    `/investments/${stalePortfolio.id}/valuations`,
+    {
+      method: 'POST',
+      body: { value: '10.00', valuationDate: financeDateOffset(-1) },
+      key: 'investment-stale-valuation-001',
+    },
+  );
+  assert.equal(oldValuation.status, 201);
+  const portfolioList = await readJson(
+    await request(ownerAuth, `/investments?asOf=${date}&includeArchived=true`),
+  );
+  const staleSummary = portfolioList.portfolios.find(
+    ({ id }) => id === stalePortfolio.id,
+  );
+  assert.equal(staleSummary.valueStatus, 'stale');
+  assert.equal(staleSummary.totalValueMinor, undefined);
+  assert.equal(staleSummary.cashBalanceMinor, 1000);
+
+  const operationsResponse = await request(
+    memberAuth,
+    `/investments/${portfolio.id}/operations?limit=2`,
+  );
+  assert.equal(operationsResponse.status, 200);
+  const firstPage = await readJson(operationsResponse);
+  assert.equal(firstPage.operations.length, 2);
+  assert.ok(firstPage.nextCursor);
+  const secondPageResponse = await request(
+    memberAuth,
+    `/investments/${portfolio.id}/operations?limit=2&cursor=${encodeURIComponent(firstPage.nextCursor)}`,
+  );
+  assert.equal(secondPageResponse.status, 200);
+  assert.equal((await readJson(secondPageResponse)).operations.length, 1);
+
+  const netWorth = await readJson(
+    await request(ownerAuth, `/net-worth?asOf=${date}`),
+  );
+  const euro = netWorth.currencies.find(({ currency }) => currency === 'EUR');
+  assert.equal(euro.investmentCashMinor, 8050);
+  assert.equal(euro.securitiesValueMinor, 2400);
+  assert.equal(euro.knownNetWorthMinor, 10450);
+  assert.equal(euro.status, 'available');
+  const dollar = netWorth.currencies.find(({ currency }) => currency === 'USD');
+  assert.equal(dollar.status, 'partial');
+  assert.equal(dollar.investmentCashMinor, 1000);
+  assert.equal(dollar.unvaluedPortfolios, 1);
+
+  const archivedPortfolioResponse = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}`,
+    { method: 'PATCH', body: { status: 'archived' } },
+  );
+  assert.equal(archivedPortfolioResponse.status, 200);
+  assert.equal((await readJson(archivedPortfolioResponse)).status, 'archived');
+  const activePortfolios = await readJson(
+    await request(ownerAuth, '/investments'),
+  );
+  assert.equal(
+    activePortfolios.portfolios.some(({ id }) => id === portfolio.id),
+    false,
+  );
+  const archivedWrite = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: contributionInput,
+      key: 'investment-archived-write-001',
+    },
+  );
+  assert.equal(archivedWrite.status, 409);
+  assert.equal(
+    (await readJson(archivedWrite)).code,
+    'FINANCE_PORTFOLIO_ARCHIVED',
+  );
+  const restoredPortfolio = await request(
+    ownerAuth,
+    `/investments/${portfolio.id}`,
+    { method: 'PATCH', body: { status: 'active' } },
+  );
+  assert.equal(restoredPortfolio.status, 200);
+  assert.equal((await readJson(restoredPortfolio)).status, 'active');
+
+  const wrongTenant = await request(ownerAuth, '/investments', {
+    tenantId: noFinanceTenant._id,
+  });
+  assert.equal(wrongTenant.status, 403);
+  assert.equal(
+    await FinanceInvestmentOperation.countDocuments({
+      tenantId: tenant._id,
+      portfolioId: portfolio.id,
+    }),
+    3,
+  );
+  assert.equal(
+    await FinanceAudit.countDocuments({
+      tenantId: tenant._id,
+      entityType: { $in: ['investmentPortfolio', 'investmentOperation', 'investmentValuation'] },
+    }),
+    11,
   );
 });
 

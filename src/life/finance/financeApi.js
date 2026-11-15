@@ -49,6 +49,72 @@ export const financeApi = {
     };
   },
 
+  loadInvestments(tenantId, { asOf, signal }) {
+    return api
+      .get("/life/v1/finance/investments", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, asOf, includeArchived: true },
+      })
+      .then(({ data }) => data);
+  },
+
+  listInvestmentOperations(tenantId, portfolioId, { signal } = {}) {
+    return api
+      .get(`/life/v1/finance/investments/${portfolioId}/operations`, {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  createInvestmentPortfolio(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/investments",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  updateInvestmentPortfolio(tenantId, portfolioId, payload) {
+    return api
+      .patch(`/life/v1/finance/investments/${portfolioId}`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  createInvestmentOperation(
+    tenantId,
+    portfolioId,
+    payload,
+    idempotencyKey,
+  ) {
+    return api
+      .post(
+        `/life/v1/finance/investments/${portfolioId}/operations`,
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  addInvestmentValuation(
+    tenantId,
+    portfolioId,
+    payload,
+    idempotencyKey,
+  ) {
+    return api
+      .post(
+        `/life/v1/finance/investments/${portfolioId}/valuations`,
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
   createAsset(tenantId, payload, idempotencyKey) {
     return api
       .post(

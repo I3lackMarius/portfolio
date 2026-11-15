@@ -4,6 +4,46 @@
   gap: 22px;
 }
 
+.life-investments__forms {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+
+.life-investments table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.life-investments .life-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.life-investments th,
+.life-investments td {
+  border-bottom: 1px solid var(--life-line);
+  padding: 10px 12px;
+}
+
+.life-investments th {
+  color: var(--life-muted);
+  font-size: 12px;
+}
+
+.life-investments td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .life-investments .life-table {
+    min-width: 560px;
+  }
+}
+
 .life-finance__header,
 .life-finance__section-heading,
 .life-finance-account__heading,

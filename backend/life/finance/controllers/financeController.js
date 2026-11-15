@@ -26,6 +26,7 @@ export const createFinanceController = ({
   assetService,
   liabilityService,
   netWorthService,
+  investmentService,
 }) => ({
   listAccounts: respond((req) => accountService.list(req)),
   getAccount: respond((req) => accountService.get(req)),
@@ -113,6 +114,23 @@ export const createFinanceController = ({
     201,
   ),
   netWorth: respond((req) => netWorthService.get(req)),
+  listInvestmentPortfolios: respond((req) => investmentService.list(req)),
+  createInvestmentPortfolio: respond(
+    (req) => investmentService.create(req),
+    201,
+  ),
+  updateInvestmentPortfolio: respond((req) => investmentService.update(req)),
+  listInvestmentOperations: respond((req) =>
+    investmentService.listOperations(req),
+  ),
+  createInvestmentOperation: respond(
+    (req) => investmentService.createOperation(req),
+    201,
+  ),
+  addInvestmentValuation: respond(
+    (req) => investmentService.addValuation(req),
+    201,
+  ),
 });
 
 export default createFinanceController;

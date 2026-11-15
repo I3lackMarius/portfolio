@@ -1,21 +1,27 @@
 import { financeSummaryService } from './financeSummaryService.js';
 import { financeAssetService } from './financeAssetService.js';
 import { financeLiabilityService } from './financeLiabilityService.js';
+import { financeInvestmentService } from './financeInvestmentService.js';
 import { checkedBalanceSheetSum, parseBalanceSheetAsOf } from './financeBalanceSheetHelpers.js';
 
 export const financeNetWorthService = {
   async get(req) {
     const asOf = parseBalanceSheetAsOf(req.query?.asOf);
-    const [summary, assetResult, liabilityResult] = await Promise.all([
+    const [summary, assetResult, liabilityResult, investmentResult] = await Promise.all([
       financeSummaryService.get(req, { includeArchivedAccounts: true }),
       financeAssetService.list(req, { includeArchived: true }),
       financeLiabilityService.list(req, { includeArchived: true }),
+      financeInvestmentService.list(req, { includeArchived: true }),
     ]);
 
     const assets = assetResult.assets.filter(
       (asset) =>
         asset.valuation &&
         (!asset.archivedAt || asset.archivedAt.slice(0, 10) > asOf),
+    );
+    const portfolios = investmentResult.portfolios.filter(
+      (portfolio) =>
+        !portfolio.archivedAt || portfolio.archivedAt.slice(0, 10) > asOf,
     );
     const liabilities = liabilityResult.liabilities.filter(
       (liability) =>
@@ -30,9 +36,12 @@ export const financeNetWorthService = {
           cashMinor: 0,
           assetsMinor: 0,
           liabilitiesMinor: 0,
+          investmentCashMinor: 0,
+          securitiesValueMinor: 0,
           unavailableAccounts: 0,
           unvaluedAssets: 0,
           unvaluedLiabilities: 0,
+          unvaluedPortfolios: 0,
         });
       }
       return byCurrency.get(currency);
@@ -50,6 +59,21 @@ export const financeNetWorthService = {
         ]);
       } else {
         current.unavailableAccounts += 1;
+      }
+    }
+    for (const portfolio of portfolios) {
+      const current = ensure(portfolio.currency);
+      current.investmentCashMinor = checkedBalanceSheetSum([
+        current.investmentCashMinor,
+        portfolio.cashBalanceMinor,
+      ]);
+      if (portfolio.valueStatus === 'available') {
+        current.securitiesValueMinor = checkedBalanceSheetSum([
+          current.securitiesValueMinor,
+          portfolio.securitiesValueMinor,
+        ]);
+      } else {
+        current.unvaluedPortfolios += 1;
       }
     }
     for (const asset of assets) {
@@ -80,11 +104,14 @@ export const financeNetWorthService = {
             value.cashMinor,
             value.assetsMinor,
             -value.liabilitiesMinor,
+            value.investmentCashMinor,
+            value.securitiesValueMinor,
           ]);
           const status =
             value.unavailableAccounts > 0 ||
             value.unvaluedAssets > 0 ||
-            value.unvaluedLiabilities > 0
+            value.unvaluedLiabilities > 0 ||
+            value.unvaluedPortfolios > 0
               ? 'partial'
               : 'available';
           return {
@@ -93,10 +120,13 @@ export const financeNetWorthService = {
             cashMinor: value.cashMinor,
             assetsMinor: value.assetsMinor,
             liabilitiesMinor: value.liabilitiesMinor,
+            investmentCashMinor: value.investmentCashMinor,
+            securitiesValueMinor: value.securitiesValueMinor,
             knownNetWorthMinor,
             unavailableAccounts: value.unavailableAccounts,
             unvaluedAssets: value.unvaluedAssets,
             unvaluedLiabilities: value.unvaluedLiabilities,
+            unvaluedPortfolios: value.unvaluedPortfolios,
           };
         }),
     };

@@ -12,6 +12,8 @@ const copy = {
     asOf: "As of",
     refresh: "Update",
     cash: "Accounts",
+    investmentCash: "Investment cash",
+    securities: "Securities",
     assets: "Assets",
     liabilities: "Liabilities",
     netWorth: "Net worth",
@@ -50,6 +52,8 @@ const copy = {
     asOf: "Al",
     refresh: "Aggiorna",
     cash: "Conti",
+    investmentCash: "Liquidità investimenti",
+    securities: "Titoli",
     assets: "Attività",
     liabilities: "Passività",
     netWorth: "Patrimonio netto",
@@ -414,6 +418,8 @@ const FinanceNetWorthPanel = ({ tenantId, isOwner }) => {
               </strong>
               <dl className="life-net-worth__breakdown">
                 <div><dt>{text.cash}</dt><dd>{formatFinanceMoney(item.cashMinor, item.currency, locale)}</dd></div>
+                <div><dt>{text.investmentCash}</dt><dd>{formatFinanceMoney(item.investmentCashMinor ?? 0, item.currency, locale)}</dd></div>
+                <div><dt>{text.securities}</dt><dd>{formatFinanceMoney(item.securitiesValueMinor ?? 0, item.currency, locale)}</dd></div>
                 <div><dt>{text.assets}</dt><dd>{formatFinanceMoney(item.assetsMinor, item.currency, locale)}</dd></div>
                 <div><dt>{text.liabilities}</dt><dd>−{formatFinanceMoney(item.liabilitiesMinor, item.currency, locale)}</dd></div>
               </dl>

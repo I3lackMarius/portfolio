@@ -615,6 +615,101 @@ const runOwnerScenario = async () => {
   await liabilitySection
     .getByRole("heading", { name: "Synthetic mortgage", exact: true })
     .waitFor();
+
+  await tabs.getByRole("button", { name: "Investments", exact: true }).click();
+  const investmentsPanel = page.locator(".life-investments");
+  await investmentsPanel.waitFor({ state: "visible" });
+  await investmentsPanel.getByText("New portfolio", { exact: true }).click();
+  const portfolioForm = investmentsPanel.locator("details form");
+  await portfolioForm.getByLabel("Portfolio name").fill("Synthetic ETF portfolio");
+  await portfolioForm.getByLabel("Currency").fill("EUR");
+  const createPortfolioResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/investments") &&
+      response.request().method() === "POST",
+  );
+  await portfolioForm.getByRole("button", { name: "Create portfolio" }).click();
+  assert.equal((await createPortfolioResponse).status(), 201);
+  const portfolioSelector = investmentsPanel.locator("select").first();
+  await portfolioSelector.selectOption({ label: "Synthetic ETF portfolio · EUR" });
+
+  const operationForm = investmentsPanel.locator(".life-investments__forms form").first();
+  await operationForm.getByLabel("Operation type").selectOption("contribution");
+  await operationForm.getByLabel("Date").fill(today);
+  await operationForm.getByLabel("Amount").fill("500.00");
+  const contributionResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/operations") &&
+      response.request().method() === "POST",
+  );
+  await operationForm.getByRole("button", { name: "Record", exact: true }).click();
+  assert.equal((await contributionResponse).status(), 201);
+
+  await operationForm.getByLabel("Operation type").selectOption("buy");
+  await operationForm.getByLabel("Date").fill(today);
+  await operationForm.getByLabel("Ticker / symbol").fill("SYN");
+  await operationForm.getByLabel("Instrument name").fill("Synthetic ETF");
+  await operationForm.getByLabel("Quantity").fill("1");
+  await operationForm.getByLabel("Unit price").fill("100.00");
+  await operationForm.getByLabel("Fees (optional)").fill("1.00");
+  const buyResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/operations") &&
+      response.request().method() === "POST",
+  );
+  await operationForm.getByRole("button", { name: "Record", exact: true }).click();
+  assert.equal((await buyResponse).status(), 201);
+
+  const investmentValuationForm = investmentsPanel
+    .locator(".life-investments__forms form")
+    .nth(1);
+  await investmentValuationForm.getByLabel("Securities value").fill("120.00");
+  await investmentValuationForm.getByLabel("Date").fill(today);
+  const investmentValuationResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/valuations") &&
+      response.request().method() === "POST",
+  );
+  await investmentValuationForm
+    .getByRole("button", { name: "Add valuation", exact: true })
+    .click();
+  assert.equal((await investmentValuationResponse).status(), 201);
+  await investmentsPanel.getByText("€519.00", { exact: true }).waitFor();
+  await investmentsPanel
+    .getByRole("heading", { name: "Valuation history", exact: true })
+    .waitFor();
+  await investmentsPanel
+    .locator(".life-finance-category-list")
+    .getByText(/Synthetic ETF/)
+    .waitFor();
+  assert.match(await investmentsPanel.innerText(), /€399\.00/);
+  assert.match(await investmentsPanel.innerText(), /€519\.00/);
+  pass("owner can create a portfolio, record trades, and value investment positions");
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const investmentLayout = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      panel: document.querySelector(".life-investments").getBoundingClientRect()
+        .width,
+    }));
+    assert.equal(investmentLayout.viewport, width);
+    assert.ok(
+      investmentLayout.document <= width,
+      `Investments overflows horizontally at ${width}px`,
+    );
+    assert.ok(investmentLayout.panel <= width);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await tabs.getByRole("button", { name: "Net worth", exact: true }).click();
+  const updatedNetWorthPanel = page.locator(".life-net-worth");
+  await updatedNetWorthPanel.waitFor({ state: "visible" });
+  await updatedNetWorthPanel.getByText("Investment cash", { exact: true }).waitFor();
+  assert.match(await updatedNetWorthPanel.innerText(), /€399\.00/);
+  assert.match(await updatedNetWorthPanel.innerText(), /€120\.00/);
+  pass("investment cash and securities are included in net worth");
+
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const responsive = await page.evaluate(() => ({
