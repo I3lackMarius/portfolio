@@ -26,17 +26,20 @@ import {
 import Login from "./components/Login.jsx";
 import {
   ModulePage,
-  OverviewPage,
   PlatformShell,
   PrivateNotFoundPage,
   SettingsPage,
 } from "./life/PlatformShell.jsx";
+import { OverviewPage } from "./life/overview/OverviewPage.jsx";
 import { LifeProvider } from "./life/LifeProvider.jsx";
 import { api } from "./services/api.js";
 import { loadLocaleResources } from "./services/contentLoader.js";
 
 const DesignLab = import.meta.env.DEV
   ? lazy(() => import("./life/DesignLab.jsx"))
+  : null;
+const OverviewPreview = import.meta.env.DEV
+  ? lazy(() => import("./life/overview/OverviewPreview.jsx"))
   : null;
 
 let portfolioContentRequest;
@@ -168,6 +171,21 @@ const DesignLabRoute = () =>
     <Navigate to="/private" replace />
   );
 
+const OverviewPreviewRoute = () =>
+  import.meta.env.DEV && OverviewPreview ? (
+    <Suspense
+      fallback={
+        <main className="life-shell" role="status">
+          Loading Overview Preview...
+        </main>
+      }
+    >
+      <OverviewPreview />
+    </Suspense>
+  ) : (
+    <Navigate to="/private" replace />
+  );
+
 const App = () => {
   return (
     <AuthProvider>
@@ -177,6 +195,10 @@ const App = () => {
           <Route path="/private" element={<PrivateRoute />}>
             <Route element={<PlatformShell />}>
               <Route index element={<OverviewPage />} />
+              <Route
+                path="overview-preview"
+                element={<OverviewPreviewRoute />}
+              />
               <Route path="modules/:moduleKey" element={<ModulePage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<PrivateNotFoundPage />} />

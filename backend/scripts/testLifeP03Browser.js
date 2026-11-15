@@ -164,9 +164,20 @@ const selectWorkspace = async (page, workspace) => {
   await selector.waitFor({ state: "visible" });
   await selector.selectOption(workspace.id);
   assert.equal(await selector.inputValue(), workspace.id);
-  await page.locator(".life-notice[role='status']").waitFor({
-    state: "detached",
-  });
+  const pathname = new URL(page.url()).pathname;
+  if (pathname === "/private" || pathname === "/private/overview-preview") {
+    await page.locator('[data-testid="overview-dashboard"]').waitFor({
+      state: "visible",
+    });
+  } else if (pathname.startsWith("/private/modules/")) {
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('.life-notice[role="status"]') &&
+        Boolean(
+          document.querySelector(".life-module-page, .life-access-denied"),
+        ),
+    );
+  }
   const overviewWorkspace = page.locator("#life-workspace-title");
   if (await overviewWorkspace.count()) {
     assert.equal((await overviewWorkspace.textContent()).trim(), workspace.name);
@@ -402,9 +413,14 @@ const runAllModulesScenario = async () => {
     assert.equal(await page.locator(".life-module-page table").count(), 0);
   }
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page
-    .getByRole("heading", { name: "Welcome, Synthetic All Modules" })
-    .waitFor();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await page.locator('[data-testid="overview-dashboard"]').waitFor({
+    state: "visible",
+  });
+  assert.doesNotMatch(
+    await page.locator(".life-overview-page").innerText(),
+    /Life Finance · demo|Ristorante|Stipendio/,
+  );
   pass("Overview and all four entitled routes navigate without fabricated data");
 
   await page
@@ -601,7 +617,7 @@ const runFinanceOnlyScenario = async () => {
     height: 800,
   });
   await login(page, "finance-only@example.test");
-  await page.getByRole("heading", { name: "Finance only", exact: true }).waitFor();
+  await page.locator('[data-layout="finance-only"]').waitFor();
   await assertModuleLinks(page, ["finance"]);
 
   for (const moduleKey of ["productivity", "health", "journal"]) {
@@ -623,7 +639,11 @@ const runAdminWithoutMembershipScenario = async (allWorkspaceId) => {
     height: 800,
   });
   await login(page, "admin-no-workspace@example.test");
-  await page.getByRole("heading", { name: "No workspace is available" }).waitFor();
+  await page.getByText(/no active workspace/i).waitFor();
+  assert.match(
+    await page.locator(".life-overview-access-state").innerText(),
+    /no active workspace/i,
+  );
   const workspaces = await listWorkspaces(context);
   assert.deepEqual(workspaces, []);
 
@@ -647,13 +667,14 @@ const runMemberScenario = async () => {
     height: 800,
   });
   await login(page, "workspace-member@example.test");
-  await page
-    .getByRole("heading", { name: "Member workspace", exact: true })
-    .waitFor();
-  assert.equal(
-    (await page.locator(".life-overview-workspace__heading .life-role").textContent()).trim(),
-    "Member",
+  await page.locator('[data-testid="overview-dashboard"]').waitFor();
+  const memberWorkspaces = await listWorkspaces(context);
+  assert.equal(memberWorkspaces.length, 1);
+  const memberContext = await context.request.get(
+    `${apiUrl}/life/v1/context?tenantId=${memberWorkspaces[0].id}`,
   );
+  assert.equal(memberContext.status(), 200);
+  assert.equal((await memberContext.json()).membership.role, "member");
   await assertModuleLinks(page, ["finance"]);
   await context.close();
   pass("non-admin member with valid membership receives only its entitlement");
