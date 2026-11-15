@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import i18next from "i18next";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { LifeProvider, useLife } from "./LifeProvider.jsx";
+import { LifeShell, ThemeToggleButton } from "./ThemeProvider.jsx";
+import { Button, ModuleTheme, StatusBadge } from "./components/index.js";
 import "./life.css";
 
 const messages = {
@@ -72,15 +74,9 @@ const LifeAreaContent = () => {
     retry,
   } = useLife();
   const navigate = useNavigate();
-  const [theme, setTheme] = useState("light");
   const [logoutError, setLogoutError] = useState(false);
   const language = i18next.language?.startsWith("it") ? "it" : "en";
   const text = messages[language];
-
-  useEffect(() => {
-    document.body.classList.add("life-active");
-    return () => document.body.classList.remove("life-active");
-  }, []);
 
   const handleLogout = async () => {
     const result = await logout();
@@ -96,7 +92,7 @@ const LifeAreaContent = () => {
   );
 
   return (
-    <main className="life-shell" data-theme={theme}>
+    <LifeShell>
       <div className="life-container">
         <header className="life-header">
           <div className="life-brand">
@@ -108,16 +104,7 @@ const LifeAreaContent = () => {
               <h1>{text.title}</h1>
             </div>
           </div>
-          <button
-            className="life-button life-button-secondary"
-            type="button"
-            onClick={() =>
-              setTheme((current) => (current === "light" ? "dark" : "light"))
-            }
-            aria-label={theme === "light" ? text.dark : text.light}
-          >
-            {theme === "light" ? text.dark : text.light}
-          </button>
+          <ThemeToggleButton darkLabel={text.dark} lightLabel={text.light} />
         </header>
 
         <section className="life-welcome">
@@ -184,13 +171,9 @@ const LifeAreaContent = () => {
                 ? text.workspacesError
                 : text.contextError}
             </p>
-            <button
-              className="life-button life-button-primary"
-              type="button"
-              onClick={retry}
-            >
+            <Button onClick={retry}>
               {text.retry}
-            </button>
+            </Button>
           </section>
         )}
 
@@ -207,14 +190,21 @@ const LifeAreaContent = () => {
             </div>
             <div className="life-module-grid">
               {context.modules.map((module) => (
-                <article className="life-card" key={module.key}>
+                <ModuleTheme
+                  as="article"
+                  className="life-card"
+                  key={module.key}
+                  module={module.key}
+                >
                   <div className="life-module-heading">
                     <h4>{module.name}</h4>
-                    <span
-                      className={
+                    <StatusBadge
+                      status={
                         module.available
-                          ? "life-status life-status-available"
-                          : "life-status"
+                          ? "success"
+                          : module.entitled
+                            ? "warning"
+                            : "neutral"
                       }
                     >
                       {module.available
@@ -222,12 +212,12 @@ const LifeAreaContent = () => {
                         : module.entitled
                           ? text.notImplemented
                           : text.notIncluded}
-                    </span>
+                    </StatusBadge>
                   </div>
                   {!module.implemented && (
                     <p className="life-muted">{text.unavailable}</p>
                   )}
-                </article>
+                </ModuleTheme>
               ))}
             </div>
           </section>
@@ -243,17 +233,16 @@ const LifeAreaContent = () => {
           <Link className="life-link" to="/">
             {text.home}
           </Link>
-          <button
-            className="life-button life-button-secondary"
-            type="button"
+          <Button
+            variant="secondary"
             disabled={authLoading}
             onClick={handleLogout}
           >
             {text.logout}
-          </button>
+          </Button>
         </footer>
       </div>
-    </main>
+    </LifeShell>
   );
 };
 

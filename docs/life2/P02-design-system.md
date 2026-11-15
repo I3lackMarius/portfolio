@@ -1,64 +1,96 @@
 # Life2.0 P02 - Design System
 
-Status: blocked before visual implementation because the approved v0.4
-reference is not available in the workspace.
+Status: implementation complete; awaiting Product Owner acceptance.
 
 ## Git checkpoint
 
-- Accepted P01B commit: `a9cea94`.
-- `develop/life2` was fast-forwarded from P01B, then
-  `life2/p02-design-system` was created at that checkpoint.
-- No changes were made to `main`; no push, deployment, or merge of P02 was
-  performed.
-- The local `.env` remains ignored and untracked.
+- Branch: `life2/p02-design-system`.
+- Preserved starting commit: `9f1abf7`.
+- No changes were made to `main`; no push, merge, or deployment was performed.
+- P02 does not start P03 or introduce the final sidebar or application modules.
 
-## Blocker
+## Approved v0.4 references
 
-P02 requires the approved `life2-figma-prototype-v04.html` to extract final
-colors, spacing, type, component states, and responsive behavior. The file is
-absent from the working tree, including ignored workspace files. The P00 audit
-also records that the reference was not present in the repository. No approved
-mockup screenshots were found in `docs/design/reference/`.
+The implementation uses the authorized files in `docs/design/reference/`:
 
-Without the HTML, screenshots cannot be generated from the original mockup and
-visual comparisons cannot be performed. Inventing token values or component
-styling would violate the requirement to preserve the approved design. No
-visual components, Design Lab, frontend test dependencies, or screenshots were
-therefore added as placeholders.
+- `life2-figma-prototype-v04.html`
+- `life2-v04-1920-light.png`
+- `life2-v04-1280-dark.png`
+- `life2-v04-820-light.png`
+- `life2-v04-390-light.png`
 
-To resume P02, make the approved HTML available at
-`docs/design/reference/life2-figma-prototype-v04.html` (or provide the approved
-source and screenshots). Then extract computed styles and states before
-implementing tokens and components.
+Final light/dark tokens and module accents were taken from the v0.4 source,
+including the canvas, surface, paper, ink, muted, line, and subtle colors.
+Module palettes cover Overview, Productivity, Health, Finance, and Journal.
+The Design Lab is a React component gallery for comparing these tokens and
+states; it does not copy the prototype JavaScript or use its sample data.
 
-## Baseline verification
+## Delivered
 
-- `npm test`: **90/90 passed** on Node.js 26.13.1. The existing Node.js Test
-  Runner suite includes backend integration tests using synthetic data and
-  MongoDB Memory Server.
-- `npm run build -- --config vite.p02.test.config.js`: **passed** on Node.js
-  26.13.1 using an empty Vite `envDir`; the temporary config was removed after
-  the build. The local `.env` and production services were not used.
-- Existing non-fatal build warnings remain for stale Browserslist data,
-  `eval` in `three-stdlib`, and a chunk over 500 kB.
-- The repository has no React component-testing or browser E2E test tooling
-  configured. No frontend or responsive tests were added or run because the
-  design system and Design Lab could not be implemented without the reference.
-- No browser screenshots or manual Design Lab checks were produced.
+- **D1 - Tokens:** `src/life/designTokens.js` contains immutable light/dark
+  tokens and module palettes; unknown module keys fail explicitly.
+- **D2 - Themes:** `ThemeProvider`, `LifeShell`, and a shared theme toggle
+  persist the preference under `life2-theme`. Private styles remain scoped to
+  the Life shell; the public portfolio stylesheet was not changed.
+- **D3-D4 - Components:** reusable buttons, labelled text/select fields,
+  `ModuleTheme`, `WidgetCard`, `MetricCard`, `ProgressBar`, and `StatusBadge`.
+- **D5 - Collections/dialogs:** semantic `DataTable` and `ListGroup`, plus an
+  accessible modal with focus handling, Escape close, and backdrop behavior.
+- **D6 - Responsive primitives:** reusable `ResponsiveGrid` and `Stack`, with
+  layouts verified from narrow mobile through desktop widths.
+- **D7 - Design Lab:** `/private/design-lab` uses the real React components and
+  synthetic preview data. The existing private authentication gate applies.
+  The route is lazy-loaded only in development; production redirects it to
+  `/private`.
+- **Private area integration:** the existing Life area now uses the shared
+  theme and components without changing its authorization or module logic.
+
+The public portfolio route and its existing content-loading behavior remain
+unchanged. Life2.0 CSS is scoped to `.life-*` selectors; its only body-level
+rule applies while the authenticated private area is active.
+
+## Validation results
+
+- `npm test`: **96/96 passed**, including the six new React design-system tests
+  and the existing backend suite. Backend integration tests use synthetic
+  data and MongoDB Memory Server; no production database was used.
+- `npm run build -- --config vite.p02.test.config.js`: **passed** with an empty
+  Vite environment directory. The temporary config was used only for this
+  isolated build and is not part of the deliverable.
+- Production output contains one JavaScript entry bundle and no Design Lab
+  chunk or identifying Design Lab UI strings.
+- Browser verification used the local development preview with synthetic
+  `/api/auth/csrf` and `/api/auth/me` responses, not a real Express/MongoDB
+  deployment. Without the synthetic session, `/private/design-lab` redirected
+  to `/login`; with it, the authenticated Design Lab rendered. Theme toggle,
+  dialog open/close, and its Escape-keydown handler were exercised with
+  browser-dispatched DOM events.
+- No horizontal overflow was observed at CSS viewport widths **320, 350, 390,
+  540, 760, 820, 900, and 1024 px** (`scrollWidth` did not exceed the viewport).
+- The following Design Lab captures were visually reviewed against the
+  corresponding approved v0.4 references:
+  - [1920 light](./screenshots/p02-design-lab-1920-light.png) - 1920x1080.
+  - [1280 dark](./screenshots/p02-design-lab-1280-dark.png) - 1280x800.
+  - [820 light](./screenshots/p02-design-lab-820-light.png) - 820x1180.
+  - [390 light](./screenshots/p02-design-lab-390-light.png) - 390x844.
+- The comparison confirms the approved palettes, component states, and
+  responsive single-/multi-column behavior. The Design Lab is intentionally a
+  component specimen page, not a pixel-for-pixel recreation of the full
+  prototype dashboard; no automated pixel-difference score was produced.
+
+Non-fatal existing build warnings remain for stale Browserslist data, `eval`
+in `three-stdlib`, and a JavaScript chunk over 500 kB.
 
 ## Local model delegation
 
-- OpenCode 1.18.31 and Ollama 0.34.0 are available; the local
-  `qwen3-coder:30b` model is installed.
-- No P02 implementation task was delegated. With the required visual source
-  missing, a local model could only invent unapproved visual decisions.
-  Effective P02 build-agent write permissions were not revalidated, and no
-  model-authored files or tests are claimed.
+OpenCode 1.18.31, Ollama 0.34.0, and `ollama/qwen3-coder:30b` were checked in
+the sanitized workspace with file read/edit/write/patch permissions and shell,
+network, MCP, and external-directory access denied. Qwen returned descriptions
+of intended tool calls rather than executing file edits, including in the
+sentinel test. No application changes are claimed as model-authored; the
+implementation and verification were completed locally without a cloud model.
 
-## Completion status
+## Acceptance
 
-Branch integration and the P01B baseline are complete. P02 implementation,
-token extraction, component tests, Design Lab, responsive browser checks,
-comparison screenshots, and implementation commit remain blocked by the
-missing approved design reference. Do not integrate P02 or start P03 before
-Product Owner validation.
+P02 is ready for Product Owner review. The references and screenshots are
+retained for later milestones. No P03 work has started.

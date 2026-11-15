@@ -5,10 +5,11 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import i18next from "i18next";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
+import { ThemeProvider } from "./life/ThemeProvider.jsx";
 
 import {
   About,
@@ -25,6 +26,10 @@ import Login from "./components/Login.jsx";
 import LifeArea from "./life/LifeArea.jsx";
 import { api } from "./services/api.js";
 import { loadLocaleResources } from "./services/contentLoader.js";
+
+const DesignLab = import.meta.env.DEV
+  ? lazy(() => import("./life/DesignLab.jsx"))
+  : null;
 
 let portfolioContentRequest;
 
@@ -131,7 +136,30 @@ const PrivateRoute = () => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  return <LifeArea />;
+  const isDesignLabRoute =
+    location.pathname.replace(/\/+$/, "") === "/private/design-lab";
+
+  if (isDesignLabRoute && !import.meta.env.DEV) {
+    return <Navigate to="/private" replace />;
+  }
+
+  return (
+    <ThemeProvider>
+      {import.meta.env.DEV && isDesignLabRoute && DesignLab ? (
+        <Suspense
+          fallback={
+            <main className="life-shell" role="status">
+              Loading Design Lab...
+            </main>
+          }
+        >
+          <DesignLab />
+        </Suspense>
+      ) : (
+        <LifeArea />
+      )}
+    </ThemeProvider>
+  );
 };
 
 const App = () => {
