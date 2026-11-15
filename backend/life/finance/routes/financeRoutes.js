@@ -10,6 +10,7 @@ import { financeSummaryService } from '../services/financeSummaryService.js';
 import { financeTransactionService } from '../services/financeTransactionService.js';
 import { financeTransferService } from '../services/financeTransferService.js';
 import { financeImportService } from '../services/financeImportService.js';
+import { financeBankingService } from '../banking/financeBankingService.js';
 import { IMPORT_LIMITS } from '../import/limits.js';
 
 const router = express.Router();
@@ -20,8 +21,10 @@ const controller = createFinanceController({
   transferService: financeTransferService,
   summaryService: financeSummaryService,
   importService: financeImportService,
+  bankingService: financeBankingService,
 });
 
+router.get('/banking/callback', protect, controller.bankingCallback);
 router.use(protect, requireModuleEntitlement('finance'));
 
 const uploadImportFile = multer({
@@ -57,6 +60,28 @@ router.post('/imports/:batchId/preview', controller.previewImport);
 router.put('/imports/:batchId/decisions', controller.decideImport);
 router.post('/imports/:batchId/confirm', controller.confirmImport);
 router.delete('/imports/:batchId', controller.cancelImport);
+
+router.get('/banking/configuration', controller.bankingConfiguration);
+router.get('/banking/aspsps', controller.bankingListAspsps);
+router.post('/banking/authorizations', controller.bankingStartAuthorization);
+router.get('/banking/connections', controller.bankingListConnections);
+router.get('/banking/connections/:connectionId', controller.bankingGetConnection);
+router.get(
+  '/banking/connections/:connectionId/consent',
+  controller.bankingGetConsentStatus,
+);
+router.put(
+  '/banking/connections/:connectionId/accounts/:accountLinkId',
+  controller.bankingLinkAccount,
+);
+router.delete(
+  '/banking/connections/:connectionId/accounts/:accountLinkId',
+  controller.bankingUnlinkAccount,
+);
+router.delete(
+  '/banking/connections/:connectionId',
+  controller.bankingRevokeConnection,
+);
 
 router.get('/accounts', controller.listAccounts);
 router.post('/accounts', controller.createAccount);

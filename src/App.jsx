@@ -195,10 +195,12 @@ const App = () => {
           <Route path="/private" element={<PrivateRoute />}>
             <Route element={<PlatformShell />}>
               <Route index element={<OverviewPage />} />
-              <Route
-                path="overview-preview"
-                element={<OverviewPreviewRoute />}
-              />
+              {import.meta.env.DEV && (
+                <Route
+                  path="overview-preview"
+                  element={<OverviewPreviewRoute />}
+                />
+              )}
               <Route path="modules/:moduleKey" element={<ModulePage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<PrivateNotFoundPage />} />

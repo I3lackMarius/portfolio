@@ -313,6 +313,61 @@ test('Finance requires active tenant membership and entitlement; members are rea
   assert.equal(wrongTenant.status, 403);
 });
 
+test('banking routes remain authenticated, tenant-scoped and disabled without explicit configuration', async () => {
+  const ownerAuth = await authenticate(owner.email);
+  const memberAuth = await authenticate(member.email);
+
+  const unauthenticatedCallback = await fetch(
+    `${baseUrl}/api/life/v1/finance/banking/callback?state=${'A'.repeat(43)}`,
+    { headers: { Origin: origin } },
+  );
+  assert.equal(unauthenticatedCallback.status, 401);
+
+  const availability = await request(ownerAuth, '/banking/configuration');
+  assert.equal(availability.status, 200);
+  assert.deepEqual(await readJson(availability), {
+    enabled: false,
+    configured: false,
+    reason: 'disabled',
+  });
+
+  const unavailableCatalog = await request(ownerAuth, '/banking/aspsps');
+  assert.equal(unavailableCatalog.status, 503);
+  assert.equal(
+    (await readJson(unavailableCatalog)).code,
+    'ENABLE_BANKING_DISABLED',
+  );
+
+  const memberAuthorization = await request(
+    memberAuth,
+    '/banking/authorizations',
+    {
+      method: 'POST',
+      body: {
+        aspspName: 'Synthetic Bank',
+        country: 'FI',
+        psuType: 'personal',
+      },
+    },
+  );
+  assert.equal(memberAuthorization.status, 403);
+  assert.equal(
+    (await readJson(memberAuthorization)).code,
+    'FINANCE_OWNER_REQUIRED',
+  );
+
+  const callbackWithoutTenantQuery = await request(
+    ownerAuth,
+    `/banking/callback?state=${'A'.repeat(43)}`,
+    { tenantId: null },
+  );
+  assert.equal(callbackWithoutTenantQuery.status, 400);
+  assert.equal(
+    (await readJson(callbackWithoutTenantQuery)).code,
+    'ENABLE_BANKING_STATE_INVALID',
+  );
+});
+
 test('account balances stay unavailable without an opening balance and keep currencies separate', async () => {
   const auth = await authenticate(owner.email);
   const eurResponse = await createAccount(
@@ -867,25 +922,33 @@ test('CSV import requires explicit mapping, detects exact duplicates, and confir
   assert.equal((await readJson(candidateDecision)).batch.counts.skipped, 1);
 });
 
-test('XLSX import uses the selected worksheet and mapping', async () => {
+test('XLSX import persists atomically, deduplicates after correction, and respects the opening-date boundary', async () => {
   const auth = await authenticate(owner.email);
   const account = await readJson(
     await createAccount(
       auth,
-      { name: 'XLSX import account', type: 'checking', currency: 'EUR' },
+      {
+        name: 'XLSX import account',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '100.00',
+        openingDate: '2026-11-01',
+      },
       'xlsx-import-account-0001',
     ),
   );
+  const workbook = makeXlsxFixture({
+    sheetNames: ['Transactions', 'Notes'],
+    rows: [
+      ['Date', 'Description', 'Amount'],
+      ['2026-10-31', 'Before opening balance', '-50.00'],
+      ['2026-11-02', 'Spreadsheet purchase', '-4.25'],
+    ],
+  });
   const response = await uploadImport(auth, {
     accountId: account.id,
     fileName: 'workbook.xlsx',
-    contents: makeXlsxFixture({
-      sheetNames: ['Transactions', 'Notes'],
-      rows: [
-        ['Date', 'Description', 'Amount'],
-        ['2026-11-02', 'Spreadsheet purchase', '-4.25'],
-      ],
-    }),
+    contents: workbook,
   });
   assert.equal(response.status, 201);
   const uploaded = await readJson(response);
@@ -911,8 +974,107 @@ test('XLSX import uses the selected worksheet and mapping', async () => {
     },
   );
   const preview = await readJson(previewResponse);
-  assert.equal(preview.batch.counts.ready, 1);
-  assert.equal(preview.rows[0].transaction.amountMinor, -425);
+  assert.equal(preview.batch.counts.ready, 2);
+  assert.deepEqual(
+    preview.rows.map(({ transaction }) => transaction.amountMinor),
+    [-5000, -425],
+  );
+
+  const decisionsResponse = await request(
+    auth,
+    `/imports/${uploaded.batch.id}/decisions`,
+    {
+      method: 'PUT',
+      body: {
+        expectedVersion: preview.batch.version,
+        decisions: preview.rows.map(({ id }) => ({
+          rowId: id,
+          decision: 'import',
+        })),
+      },
+    },
+  );
+  assert.equal(decisionsResponse.status, 200);
+  const decisions = await readJson(decisionsResponse);
+  const confirmationBody = {
+    expectedVersion: decisions.batch.version,
+    rowIds: preview.rows.map(({ id }) => id),
+  };
+  const confirmations = await Promise.all([
+    request(auth, `/imports/${uploaded.batch.id}/confirm`, {
+      method: 'POST',
+      body: confirmationBody,
+    }),
+    request(auth, `/imports/${uploaded.batch.id}/confirm`, {
+      method: 'POST',
+      body: confirmationBody,
+    }),
+  ]);
+  assert.deepEqual(
+    confirmations.map(({ status }) => status).sort(),
+    [200, 409],
+  );
+  const confirmed = await readJson(
+    confirmations.find(({ status }) => status === 200),
+  );
+  assert.equal(confirmed.importedCount, 2);
+
+  const importedTransactions = await FinanceTransaction.find({
+    tenantId: tenant._id,
+    accountId: account.id,
+    origin: 'import',
+  }).sort({ bookingDate: 1 });
+  assert.equal(importedTransactions.length, 2);
+  assert.ok(
+    importedTransactions.every(({ exactFingerprint }) => exactFingerprint),
+  );
+
+  const summaryResponse = await request(auth, '/summary?asOf=2026-11-15');
+  const summary = await readJson(summaryResponse);
+  assert.equal(
+    summary.accounts.find(({ accountId }) => accountId === account.id).balance
+      .amountMinor,
+    9575,
+  );
+
+  const ledgerEdit = await FinanceTransaction.updateOne(
+    { _id: importedTransactions[1]._id, tenantId: tenant._id },
+    {
+      $set: {
+        description: 'Corrected spreadsheet purchase',
+        bookingDate: '2026-11-03',
+      },
+    },
+  );
+  assert.equal(ledgerEdit.modifiedCount, 1);
+
+  const duplicateResponse = await uploadImport(auth, {
+    accountId: account.id,
+    fileName: 'workbook.xlsx',
+    contents: workbook,
+  });
+  const duplicateBatch = await readJson(duplicateResponse);
+  const duplicatePreviewResponse = await request(
+    auth,
+    `/imports/${duplicateBatch.batch.id}/preview`,
+    {
+      method: 'POST',
+      body: {
+        worksheet: 'Transactions',
+        mapping: {
+          headerRow: 1,
+          dateColumn: 0,
+          descriptionColumn: 1,
+          amountMode: 'signed',
+          amountColumn: 2,
+          dateFormat: 'iso',
+          decimalSeparator: '.',
+        },
+      },
+    },
+  );
+  const duplicatePreview = await readJson(duplicatePreviewResponse);
+  assert.equal(duplicatePreview.batch.counts.exactDuplicates, 2);
 });
 
 test('failed import confirmation rolls back every ledger row and the account revision', async () => {

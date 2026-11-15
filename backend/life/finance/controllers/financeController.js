@@ -17,6 +17,7 @@ export const createFinanceController = ({
   transferService,
   summaryService,
   importService,
+  bankingService,
 }) => ({
   listAccounts: respond((req) => accountService.list(req)),
   getAccount: respond((req) => accountService.get(req)),
@@ -40,6 +41,23 @@ export const createFinanceController = ({
   decideImport: respond((req) => importService.decisions(req)),
   confirmImport: respond((req) => importService.confirm(req)),
   cancelImport: respond((req) => importService.cancel(req)),
+  bankingConfiguration: respond(() => bankingService.configuration()),
+  bankingListAspsps: respond((req) => bankingService.listAspsps(req)),
+  bankingStartAuthorization: respond(
+    (req) => bankingService.startAuthorization(req),
+    201,
+  ),
+  bankingCallback: respond((req) => bankingService.callback(req)),
+  bankingListConnections: respond((req) => bankingService.listConnections(req)),
+  bankingGetConnection: respond((req) => bankingService.getConnection(req)),
+  bankingGetConsentStatus: respond((req) =>
+    bankingService.getConsentStatus(req),
+  ),
+  bankingLinkAccount: respond((req) => bankingService.linkAccount(req)),
+  bankingUnlinkAccount: respond((req) => bankingService.unlinkAccount(req)),
+  bankingRevokeConnection: respond((req) =>
+    bankingService.revokeConnection(req),
+  ),
 });
 
 export default createFinanceController;
