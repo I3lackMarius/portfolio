@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { api } from "../services/api.js";
 
 const LifeContext = createContext(undefined);
@@ -20,6 +27,7 @@ export const LifeProvider = ({ children }) => {
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [contextReloadKey, setContextReloadKey] = useState(0);
+  const contextRequestVersion = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -63,10 +71,10 @@ export const LifeProvider = ({ children }) => {
 
   useEffect(() => {
     let active = true;
-    setContext(null);
-    setError("");
+    const requestVersion = ++contextRequestVersion.current;
 
     if (!selectedTenantId) {
+      setContext(null);
       setContextLoading(false);
       return () => {
         active = false;
@@ -77,15 +85,38 @@ export const LifeProvider = ({ children }) => {
     api
       .get("/life/v1/context", { params: { tenantId: selectedTenantId } })
       .then(({ data }) => {
-        if (active) setContext(data);
+        if (!active || requestVersion !== contextRequestVersion.current) return;
+        if (
+          !data ||
+          typeof data.tenant?.id !== "string" ||
+          data.tenant.id !== selectedTenantId ||
+          typeof data.tenant?.name !== "string" ||
+          typeof data.tenant?.type !== "string" ||
+          !Array.isArray(data.modules) ||
+          !data.modules.every(
+            (module) =>
+              module &&
+              typeof module.key === "string" &&
+              typeof module.name === "string" &&
+              typeof module.implemented === "boolean" &&
+              typeof module.entitled === "boolean" &&
+              typeof module.available === "boolean",
+          ) ||
+          typeof data.membership?.role !== "string"
+        ) {
+          throw new Error("The Life API returned an invalid workspace context");
+        }
+        setContext(data);
       })
       .catch(() => {
-        if (active) {
+        if (active && requestVersion === contextRequestVersion.current) {
           setError("context_load_failed");
         }
       })
       .finally(() => {
-        if (active) setContextLoading(false);
+        if (active && requestVersion === contextRequestVersion.current) {
+          setContextLoading(false);
+        }
       });
 
     return () => {
@@ -93,18 +124,34 @@ export const LifeProvider = ({ children }) => {
     };
   }, [selectedTenantId, contextReloadKey]);
 
-  const retry = () => {
+  const selectTenant = useCallback(
+    (tenantId) => {
+      if (tenantId === selectedTenantId) return;
+      contextRequestVersion.current += 1;
+      setContext(null);
+      setContextLoading(Boolean(tenantId));
+      setError("");
+      setSelectedTenantId(tenantId);
+    },
+    [selectedTenantId],
+  );
+
+  const retry = useCallback(() => {
+    contextRequestVersion.current += 1;
+    setContext(null);
+    setError("");
     setReloadKey((current) => current + 1);
     setContextReloadKey((current) => current + 1);
-  };
+  }, []);
 
   return (
     <LifeContext.Provider
       value={{
         workspaces,
         selectedTenantId,
-        selectTenant: setSelectedTenantId,
-        context,
+        selectTenant,
+        context:
+          context?.tenant?.id === selectedTenantId ? context : null,
         workspacesLoading,
         contextLoading,
         error,

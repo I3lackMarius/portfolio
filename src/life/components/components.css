@@ -203,6 +203,15 @@
   color: var(--life-ink);
 }
 
+.life-shell[data-theme="dark"] .life-status-badge--warning {
+  background: color-mix(
+    in srgb,
+    var(--life-module-accent, var(--life-accent)) 25%,
+    var(--life-surface)
+  );
+  color: var(--life-ink);
+}
+
 .life-status-badge--danger {
   background: #fdebed;
   background: color-mix(in srgb, var(--life-danger) 14%, transparent);

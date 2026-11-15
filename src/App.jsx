@@ -1,6 +1,7 @@
 import {
   BrowserRouter,
   Navigate,
+  Outlet,
   Route,
   Routes,
   useLocation,
@@ -23,7 +24,14 @@ import {
 } from "./components";
 
 import Login from "./components/Login.jsx";
-import LifeArea from "./life/LifeArea.jsx";
+import {
+  ModulePage,
+  OverviewPage,
+  PlatformShell,
+  PrivateNotFoundPage,
+  SettingsPage,
+} from "./life/PlatformShell.jsx";
+import { LifeProvider } from "./life/LifeProvider.jsx";
 import { api } from "./services/api.js";
 import { loadLocaleResources } from "./services/contentLoader.js";
 
@@ -136,31 +144,29 @@ const PrivateRoute = () => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  const isDesignLabRoute =
-    location.pathname.replace(/\/+$/, "") === "/private/design-lab";
-
-  if (isDesignLabRoute && !import.meta.env.DEV) {
-    return <Navigate to="/private" replace />;
-  }
-
   return (
     <ThemeProvider>
-      {import.meta.env.DEV && isDesignLabRoute && DesignLab ? (
-        <Suspense
-          fallback={
-            <main className="life-shell" role="status">
-              Loading Design Lab...
-            </main>
-          }
-        >
-          <DesignLab />
-        </Suspense>
-      ) : (
-        <LifeArea />
-      )}
+      <LifeProvider>
+        <Outlet />
+      </LifeProvider>
     </ThemeProvider>
   );
 };
+
+const DesignLabRoute = () =>
+  import.meta.env.DEV && DesignLab ? (
+    <Suspense
+      fallback={
+        <main className="life-shell" role="status">
+          Loading Design Lab...
+        </main>
+      }
+    >
+      <DesignLab />
+    </Suspense>
+  ) : (
+    <Navigate to="/private" replace />
+  );
 
 const App = () => {
   return (
@@ -168,7 +174,15 @@ const App = () => {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/private/*" element={<PrivateRoute />} />
+          <Route path="/private" element={<PrivateRoute />}>
+            <Route element={<PlatformShell />}>
+              <Route index element={<OverviewPage />} />
+              <Route path="modules/:moduleKey" element={<ModulePage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="*" element={<PrivateNotFoundPage />} />
+            </Route>
+            <Route path="design-lab" element={<DesignLabRoute />} />
+          </Route>
           <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<PortfolioPage />} />
         </Routes>

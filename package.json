@@ -10,6 +10,8 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "cross-env NODE_ENV=development nodemon -e js,mjs,cjs,json --exec 'node backend/server.js'",
     "dev:client": "vite",
+    "dev:p03-browser": "node backend/scripts/startLifeP03BrowserHarness.js",
+    "test:p03-browser": "node backend/scripts/testLifeP03Browser.js",
     "seed:content": "node backend/scripts/seedSiteContent.js",
     "seed:content:dry": "node backend/scripts/seedSiteContent.js --dry-run",
     "promote:admin": "node backend/scripts/promoteAdmin.js",
