@@ -1065,6 +1065,20 @@ test('budget, recurring, cash-flow and savings planning APIs preserve the ledger
   });
   assert.equal(duplicateBudget.status, 409);
   assert.equal((await readJson(duplicateBudget)).code, 'FINANCE_BUDGET_ALREADY_EXISTS');
+  const copiedBudgetResponse = await request(
+    ownerAuth,
+    `/budgets/${budget.id}/copy`,
+    {
+      method: 'POST',
+      body: { period: '2026-12' },
+      key: 'planning-budget-copy-001',
+    },
+  );
+  assert.equal(copiedBudgetResponse.status, 201);
+  const copiedBudget = await readJson(copiedBudgetResponse);
+  assert.equal(copiedBudget.period, '2026-12');
+  assert.equal(copiedBudget.plannedMinor, 10000);
+  assert.deepEqual(copiedBudget.allocations, budget.allocations);
 
   const memberBudgets = await request(
     memberAuth,
@@ -1518,6 +1532,254 @@ test('analytics APIs reuse tenant Finance data, keep simulations isolated, and e
   assert.equal(csvResponse.status, 200);
   assert.match(csvResponse.headers.get('content-type'), /text\/csv/);
   assert.match(await csvResponse.text(), /"'=HYPERLINK/);
+});
+
+test('P07 cash, budget, balance sheet and investment values reconcile without double counting', async () => {
+  const auth = await authenticate(owner.email);
+  const asOf = financeDateOffset(0);
+  const month = asOf.slice(0, 7);
+  const from = `${month}-01`;
+  const firstAccount = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Acceptance checking',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '2000.00',
+        openingDate: from,
+      },
+      'p07-acceptance-account-001',
+    ),
+  );
+  const secondAccount = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Acceptance reserve',
+        type: 'savings',
+        currency: 'EUR',
+        openingBalance: '500.00',
+        openingDate: from,
+      },
+      'p07-acceptance-account-002',
+    ),
+  );
+
+  for (const [kind, amount, description, categoryId] of [
+    ['income', '2000.00', 'Acceptance income', 'system:salary'],
+    ['expense', '700.00', 'Acceptance consumption', 'system:food'],
+  ]) {
+    const response = await request(auth, '/transactions', {
+      method: 'POST',
+      body: {
+        accountId: firstAccount.id,
+        amount,
+        kind,
+        description,
+        bookingDate: asOf,
+        categoryId,
+      },
+      key: `p07-acceptance-${kind}-001`,
+    });
+    assert.equal(response.status, 201);
+  }
+  const transfer = await request(auth, '/transfers', {
+    method: 'POST',
+    body: {
+      sourceAccountId: firstAccount.id,
+      destinationAccountId: secondAccount.id,
+      sourceAmount: '200.00',
+      destinationAmount: '200.00',
+      bookingDate: asOf,
+    },
+    key: 'p07-acceptance-transfer-001',
+  });
+  assert.equal(transfer.status, 201);
+
+  const budget = await request(auth, '/budgets', {
+    method: 'POST',
+    body: {
+      name: 'Acceptance food budget',
+      period: month,
+      amount: '900.00',
+      currency: 'EUR',
+      allocations: [{ categoryId: 'system:food', amount: '900.00' }],
+    },
+    key: 'p07-acceptance-budget-001',
+  });
+  assert.equal(budget.status, 201);
+
+  const property = await request(auth, '/assets', {
+    method: 'POST',
+    body: {
+      name: 'Acceptance property',
+      kind: 'property',
+      currency: 'EUR',
+      value: '100000.00',
+      valuationDate: asOf,
+    },
+    key: 'p07-acceptance-property-001',
+  });
+  assert.equal(property.status, 201);
+  const mortgage = await request(auth, '/liabilities', {
+    method: 'POST',
+    body: {
+      name: 'Acceptance mortgage',
+      kind: 'mortgage',
+      currency: 'EUR',
+      balance: '60000.00',
+      valuationDate: asOf,
+    },
+    key: 'p07-acceptance-mortgage-001',
+  });
+  assert.equal(mortgage.status, 201);
+
+  const initialSummary = await readJson(
+    await request(auth, `/summary?asOf=${asOf}`),
+  );
+  const initialCash = initialSummary.balancesByCurrency.find(
+    ({ currency }) => currency === 'EUR',
+  ).amountMinor;
+  assert.equal(initialCash, 380_000);
+  const initialBudget = await readJson(
+    await request(auth, `/budgets?month=${month}&asOf=${asOf}`),
+  );
+  assert.equal(initialBudget.budgets[0].usage.spentMinor, 70_000);
+  assert.equal(initialBudget.budgets[0].usage.remainingMinor, 20_000);
+  const initialNetWorth = await readJson(
+    await request(auth, `/net-worth?asOf=${asOf}`),
+  );
+  assert.equal(
+    initialNetWorth.currencies.find(({ currency }) => currency === 'EUR')
+      .knownNetWorthMinor,
+    4_380_000,
+  );
+  const cashflowQuery =
+    `/analytics/summary?period=custom&from=${from}&to=${asOf}&asOf=${asOf}`;
+  const initialAnalytics = await readJson(
+    await request(auth, cashflowQuery),
+  );
+  const initialEuroAnalytics = initialAnalytics.currencies.find(
+    ({ currency }) => currency === 'EUR',
+  );
+  assert.equal(initialEuroAnalytics.actual.incomeMinor, 200_000);
+  assert.equal(initialEuroAnalytics.actual.expenseMinor, 70_000);
+  assert.equal(initialEuroAnalytics.operatingSurplusMinor, 130_000);
+
+  // Model the synthetic bank-synchronized cash debit to the external broker.
+  await FinanceTransaction.create({
+    tenantId: tenant._id,
+    accountId: firstAccount.id,
+    amountMinor: -100_000,
+    currency: 'EUR',
+    direction: 'decrease',
+    bookingDate: asOf,
+    description: 'Synthetic transfer to brokerage',
+    cashflowKind: null,
+    cashflowMinor: 0,
+    status: 'booked',
+    origin: 'bank_sync',
+    provider: 'synthetic-bank',
+    sourceReference: { syncRunId: 'p07-acceptance-sync-001' },
+    createdBy: owner._id,
+    updatedBy: owner._id,
+  });
+
+  const portfolio = await readJson(
+    await request(auth, '/investments', {
+      method: 'POST',
+      body: { name: 'Acceptance brokerage', currency: 'EUR' },
+      key: 'p07-acceptance-portfolio-001',
+    }),
+  );
+  const contribution = await request(
+    auth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: { kind: 'contribution', operationDate: asOf, amount: '1000.00' },
+      key: 'p07-acceptance-contribution-001',
+    },
+  );
+  assert.equal(contribution.status, 201);
+  const purchase = await request(
+    auth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        kind: 'buy',
+        operationDate: asOf,
+        symbol: 'SYN',
+        instrumentName: 'Synthetic holding',
+        quantity: '10',
+        unitPrice: '100.00',
+      },
+      key: 'p07-acceptance-buy-001',
+    },
+  );
+  assert.equal(purchase.status, 201);
+  const valuation = await request(
+    auth,
+    `/investments/${portfolio.id}/valuations`,
+    {
+      method: 'POST',
+      body: { value: '1100.00', valuationDate: asOf },
+      key: 'p07-acceptance-valuation-001',
+    },
+  );
+  assert.equal(valuation.status, 201);
+
+  const finalSummary = await readJson(
+    await request(auth, `/summary?asOf=${asOf}`),
+  );
+  const finalCash = finalSummary.balancesByCurrency.find(
+    ({ currency }) => currency === 'EUR',
+  ).amountMinor;
+  assert.equal(finalCash, 280_000);
+  assert.equal(finalCash - 250_000, 30_000);
+  const finalPortfolio = await readJson(
+    await request(auth, `/investments?asOf=${asOf}`),
+  );
+  const investment = finalPortfolio.portfolios.find(
+    ({ id }) => id === portfolio.id,
+  );
+  assert.equal(investment.cashBalanceMinor, 0);
+  assert.equal(investment.securitiesValueMinor, 110_000);
+  assert.equal(investment.profitLossMinor, 10_000);
+  assert.deepEqual(investment.positions, [
+    {
+      symbol: 'SYN',
+      instrumentName: 'Synthetic holding',
+      quantityAtoms: 1_000_000_000,
+    },
+  ]);
+  const finalNetWorth = await readJson(
+    await request(auth, `/net-worth?asOf=${asOf}`),
+  );
+  const euroNetWorth = finalNetWorth.currencies.find(
+    ({ currency }) => currency === 'EUR',
+  );
+  assert.equal(euroNetWorth.cashMinor, 280_000);
+  assert.equal(euroNetWorth.investmentCashMinor, 0);
+  assert.equal(euroNetWorth.securitiesValueMinor, 110_000);
+  assert.equal(euroNetWorth.knownNetWorthMinor, 4_390_000);
+  const finalAnalytics = await readJson(
+    await request(auth, cashflowQuery),
+  );
+  const finalEuroAnalytics = finalAnalytics.currencies.find(
+    ({ currency }) => currency === 'EUR',
+  );
+  assert.equal(finalEuroAnalytics.actual.expenseMinor, 70_000);
+  assert.equal(finalEuroAnalytics.operatingSurplusMinor, 130_000);
+  assert.equal(
+    await FinanceTransaction.countDocuments({
+      tenantId: tenant._id,
+      description: 'Synthetic transfer to brokerage',
+    }),
+    1,
+  );
 });
 
 test('banking routes remain authenticated, tenant-scoped and disabled without explicit configuration', async () => {

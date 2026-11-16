@@ -166,6 +166,15 @@ const seedSyntheticData = async () => {
     },
     stores,
   );
+  const alternateFinanceWorkspace = await createWorkspace(
+    financeOwner,
+    {
+      name: "Alternate Finance workspace",
+      role: "owner",
+      modules: ["finance"],
+    },
+    stores,
+  );
 
   const financeMember = await createSyntheticUser(User, {
     name: "Synthetic Finance Member",
@@ -193,7 +202,7 @@ const seedSyntheticData = async () => {
     localeDocuments.map(({ locale, content }) => ({ locale, content })),
   );
 
-  return { financeWorkspace, noFinanceWorkspace };
+  return { alternateFinanceWorkspace, financeWorkspace, noFinanceWorkspace };
 };
 
 const start = async () => {
@@ -209,7 +218,11 @@ const start = async () => {
   ({ default: mongoose } = await import("mongoose"));
   await mongoose.connect(process.env.MONGODB_URI);
 
-  const { financeWorkspace, noFinanceWorkspace } = await seedSyntheticData();
+  const {
+    alternateFinanceWorkspace,
+    financeWorkspace,
+    noFinanceWorkspace,
+  } = await seedSyntheticData();
   const { default: app } = await import("../app.js");
 
   server = createServer(app);
@@ -278,7 +291,7 @@ const start = async () => {
     "Synthetic accounts use P05B_TEST_PASSWORD. Login: finance-owner@example.test, finance-member@example.test, admin-no-workspace@example.test",
   );
   console.log(
-    `Synthetic workspaces seeded: ${financeWorkspace.name}, ${noFinanceWorkspace.name}`,
+    `Synthetic workspaces seeded: ${financeWorkspace.name}, ${noFinanceWorkspace.name}, ${alternateFinanceWorkspace.name}`,
   );
 
   await waitForStop(viteProcess);

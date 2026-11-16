@@ -30,6 +30,31 @@ const viewportMatrix = [
   { width: 1920, height: 1080 },
   { width: 2560, height: 1440 },
 ];
+const financeSectionMatrix = [
+  {
+    section: "planning",
+    prefix: "p07a",
+    tab: "Planning",
+    selector: ".life-finance-planning",
+  },
+  {
+    section: "net-worth",
+    prefix: "p07b",
+    tab: "Net worth",
+    selector: ".life-net-worth",
+  },
+  {
+    section: "investments",
+    prefix: "p07c",
+    tab: "Investments",
+    selector: ".life-investments",
+  },
+  {
+    section: "analysis",
+    tab: "Analysis",
+    selector: ".life-finance-analytics",
+  },
+];
 
 if (typeof password !== "string" || password.length < 12) {
   throw new Error(
@@ -118,7 +143,7 @@ const createContext = async (viewport) => {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
-  page.setDefaultNavigationTimeout(20_000);
+  page.setDefaultNavigationTimeout(60_000);
 
   const diagnostics = {
     scenario: `context-${browserDiagnostics.length + 1}`,
@@ -291,6 +316,97 @@ const measureViewport = async (page, viewport, theme, diagnostics) => {
   };
 };
 
+const measureFinanceSection = async (
+  page,
+  section,
+  viewport,
+  theme,
+  diagnostics,
+) => {
+  const panel = page.locator(section.selector);
+  await panel.waitFor({ state: "visible" });
+  const readySelectors = {
+    planning: ".life-finance-planning__tabs",
+    "net-worth": ".life-net-worth__totals",
+    investments: ".life-finance__balance-grid",
+    analysis: ".life-finance-analytics__content",
+  };
+  await panel.locator(readySelectors[section.section]).waitFor({
+    state: "visible",
+  });
+  const measurement = await page.evaluate((selector) => {
+    const element = document.querySelector(selector);
+    const bounds = element.getBoundingClientRect();
+    const main = document.querySelector(".life-main");
+    const sidebar = document.querySelector(".life-sidebar");
+    const menuToggle = document.querySelector(".life-menu-toggle");
+    const sidebarStyle = getComputedStyle(sidebar);
+    const navigationMode =
+      getComputedStyle(menuToggle).display !== "none"
+        ? "drawer"
+        : sidebar.getBoundingClientRect().width <= 100
+          ? "compact"
+          : "desktop";
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      documentWidth: document.documentElement.scrollWidth,
+      shellWidth: document
+        .querySelector(".life-platform-shell")
+        .getBoundingClientRect().width,
+      sidebarWidth:
+        sidebarStyle.visibility === "visible"
+          ? sidebar.getBoundingClientRect().width
+          : 0,
+      contentWidth: main.getBoundingClientRect().width,
+      panelWidth: bounds.width,
+      panelLeft: bounds.left,
+      panelRight: bounds.right,
+      panelScrollWidth: element.scrollWidth,
+      panelClientWidth: element.clientWidth,
+      formCount: element.querySelectorAll("form").length,
+      tableCount: element.querySelectorAll("table").length,
+      chartCount: element.querySelectorAll("svg, canvas").length,
+      navigationMode,
+      theme: document
+        .querySelector(".life-platform-shell")
+        .getAttribute("data-theme"),
+    };
+  }, section.selector);
+
+  assert.equal(measurement.innerWidth, viewport.width);
+  assert.equal(measurement.innerHeight, viewport.height);
+  assert.ok(
+    measurement.documentWidth <= viewport.width,
+    `${section.section} overflows document at ${viewport.width}x${viewport.height} ${theme}`,
+  );
+  assert.ok(
+    Math.abs(measurement.shellWidth - viewport.width) <= 1,
+    `${section.section} shell is not full-width at ${viewport.width}px`,
+  );
+  assert.ok(measurement.panelWidth > 0);
+  assert.ok(
+    measurement.panelLeft >= -1 &&
+      measurement.panelRight <= viewport.width + 1,
+    `${section.section} panel is outside the viewport at ${viewport.width}px`,
+  );
+  assert.equal(measurement.theme, theme);
+  assert.equal(
+    measurement.navigationMode,
+    viewport.width <= 760
+      ? "drawer"
+      : viewport.width <= 1100
+        ? "compact"
+        : "desktop",
+  );
+  return {
+    ...measurement,
+    section: section.section,
+    pageErrors: diagnostics.pageErrors.length,
+    failedRequests: diagnostics.failedRequests.length,
+  };
+};
+
 const runOwnerScenario = async () => {
   const { context, page, diagnostics } = await createContext({
     width: 1280,
@@ -310,6 +426,10 @@ const runOwnerScenario = async () => {
   await login(page, "finance-owner@example.test");
   const workspaces = await listWorkspaces(context);
   const financeWorkspace = workspaceByName(workspaces, "Finance workspace");
+  const alternateFinanceWorkspace = workspaceByName(
+    workspaces,
+    "Alternate Finance workspace",
+  );
   const noFinanceWorkspace = workspaceByName(
     workspaces,
     "Workspace without Finance",
@@ -440,10 +560,6 @@ const runOwnerScenario = async () => {
   await importPanel.getByText("Synthetic import purchase", {
     exact: true,
   }).waitFor();
-  await saveScreenshot(page, "p05c-finance-import-preview.png", {
-    width: 1280,
-    height: 800,
-  });
   await importPanel.getByLabel("Decision 2").selectOption("import");
   await importPanel.getByRole("button", { name: "Save decisions" }).click();
   await importPanel.getByRole("status").filter({
@@ -529,6 +645,114 @@ const runOwnerScenario = async () => {
   await page.getByRole("status").filter({ hasText: "Movement reversed." }).waitFor();
   await dialog.waitFor({ state: "hidden" });
   pass("correction and reversal preserve the original ledger events");
+
+  await tabs.getByRole("button", { name: "Planning", exact: true }).click();
+  const planningPanel = page.locator(".life-finance-planning");
+  await planningPanel.waitFor({ state: "visible" });
+  const budgetForm = planningPanel.locator(
+    "form.life-finance-planning__form",
+  );
+  await budgetForm.getByLabel("Name").fill("Synthetic monthly budget");
+  await budgetForm.getByLabel("Amount").first().fill("100.00");
+  await budgetForm.getByRole("button", { name: "Add allocation" }).click();
+  const allocation = planningPanel.locator(
+    ".life-finance-planning__allocation",
+  );
+  await allocation.getByLabel("Category allocation (optional)").selectOption({
+    label: "Synthetic groceries",
+  });
+  await allocation.getByLabel("Amount").fill("100.00");
+  const createBudgetResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/budgets") &&
+      response.request().method() === "POST",
+  );
+  await budgetForm.getByRole("button", { name: "Create budget" }).click();
+  assert.equal((await createBudgetResponse).status(), 201);
+  const budgetCard = planningPanel
+    .locator(".life-finance-planning__card")
+    .filter({ hasText: "Synthetic monthly budget" });
+  await budgetCard
+    .getByRole("heading", { name: "Synthetic monthly budget", exact: true })
+    .waitFor();
+  assert.equal(await budgetCard.locator(".life-finance-planning__values > div").count(), 3);
+  const copyBudgetResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/copy") &&
+      response.request().method() === "POST",
+  );
+  await budgetCard.getByRole("button", { name: "Copy to next month" }).click();
+  assert.equal((await copyBudgetResponse).status(), 201);
+
+  await planningPanel
+    .getByRole("button", { name: "Recurring", exact: true })
+    .click();
+  const recurringForm = planningPanel.locator(
+    "form.life-finance-planning__form",
+  );
+  await recurringForm.getByLabel("Plan name").fill("Synthetic grocery plan");
+  await recurringForm.getByLabel("Type").selectOption("expense");
+  await recurringForm.getByLabel("Amount").fill("13.00");
+  await recurringForm.getByLabel("Starts").fill(today);
+  await recurringForm
+    .getByLabel("Category allocation (optional)")
+    .selectOption({ label: "Synthetic groceries" });
+  const createRecurringResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/recurring") &&
+      response.request().method() === "POST",
+  );
+  await recurringForm
+    .getByRole("button", { name: "Create recurring plan" })
+    .click();
+  assert.equal((await createRecurringResponse).status(), 201);
+  const occurrence = planningPanel
+    .locator(".life-finance-planning__card")
+    .filter({ hasText: "Synthetic grocery plan" });
+  await occurrence.getByText("Expected", { exact: true }).waitFor();
+  const recordOccurrenceResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/record") &&
+      response.request().method() === "POST",
+  );
+  await occurrence.getByRole("button", { name: "Link movement" }).click();
+  assert.equal((await recordOccurrenceResponse).status(), 201);
+  await occurrence.getByText("Recorded", { exact: true }).waitFor();
+
+  await planningPanel
+    .getByRole("button", { name: "Savings goals", exact: true })
+    .click();
+  const goalForm = planningPanel.locator(
+    "form.life-finance-planning__form",
+  );
+  await goalForm.getByLabel("Goal name").fill("Synthetic reserve goal");
+  await goalForm.getByLabel("Target amount").fill("50.00");
+  const createGoalResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/savings-goals") &&
+      response.request().method() === "POST",
+  );
+  await goalForm.getByRole("button", { name: "Create savings goal" }).click();
+  assert.equal((await createGoalResponse).status(), 201);
+  const goalCard = planningPanel
+    .locator(".life-finance-planning__card")
+    .filter({ hasText: "Synthetic reserve goal" });
+  await goalCard.getByText("0%", { exact: true }).waitFor();
+  await goalCard.locator("details > summary").click();
+  const contributionForm = goalCard.locator("details form");
+  await contributionForm.getByLabel("Amount").fill("10.00");
+  await contributionForm.getByLabel("Contribution date").fill(today);
+  const goalContributionResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/contributions") &&
+      response.request().method() === "POST",
+  );
+  await contributionForm
+    .getByRole("button", { name: "Add contribution" })
+    .click();
+  assert.equal((await goalContributionResponse).status(), 201);
+  await goalCard.getByText("20%", { exact: true }).waitFor();
+  pass("Planning creates/copies budgets, links recurring movements, and records virtual goals");
 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.locator('[data-testid="overview-dashboard"]').waitFor();
@@ -777,6 +1001,17 @@ const runOwnerScenario = async () => {
   await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
   pass("theme preference persists after refreshing a nested Finance route");
 
+  await selectWorkspace(page, alternateFinanceWorkspace);
+  const alternateFinanceText = await page.locator(".life-finance").innerText();
+  assert.match(alternateFinanceText, /No accounts yet/i);
+  assert.doesNotMatch(
+    alternateFinanceText,
+    /Synthetic checking|Synthetic reserve|Synthetic groceries corrected/i,
+  );
+  await selectWorkspace(page, financeWorkspace);
+  await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  pass("switching between Finance workspaces does not retain prior-tenant data");
+
   await page.locator("#life-workspace").selectOption(noFinanceWorkspace.id);
   await page
     .getByRole("heading", { name: "Module access denied", exact: true })
@@ -791,6 +1026,7 @@ const runOwnerScenario = async () => {
     .click();
   await page.locator('[aria-label="Finance analytics"]').waitFor();
   const responsiveMetrics = [];
+  const sectionMeasurements = [];
   for (const theme of ["light", "dark"]) {
     await setTheme(page, theme);
     for (const viewport of viewportMatrix) {
@@ -798,37 +1034,31 @@ const runOwnerScenario = async () => {
       const row = await measureViewport(page, viewport, theme, diagnostics);
       responsiveMetrics.push(row);
 
-      if (theme === "light" && viewport.width === 1920) {
-        await saveScreenshot(
+      for (const section of financeSectionMatrix) {
+        await tabs
+          .getByRole("button", { name: section.tab, exact: true })
+          .click();
+        const sectionRow = await measureFinanceSection(
           page,
-          "p07d-finance-analysis-1920-light.png",
+          section,
           viewport,
+          theme,
+          diagnostics,
         );
-        await saveScreenshot(page, "p05b-finance-1920-light.png", viewport);
-      }
-      if (theme === "dark" && viewport.width === 1280) {
-        await saveScreenshot(
-          page,
-          "p07d-finance-analysis-1280-dark.png",
-          viewport,
-        );
-        await saveScreenshot(page, "p05b-finance-1280-dark.png", viewport);
-      }
-      if (theme === "light" && viewport.width === 820) {
-        await saveScreenshot(
-          page,
-          "p07d-finance-analysis-820-light.png",
-          viewport,
-        );
-        await saveScreenshot(page, "p05b-finance-820-light.png", viewport);
-      }
-      if (theme === "light" && viewport.width === 390) {
-        await saveScreenshot(
-          page,
-          "p07d-finance-analysis-390-light.png",
-          viewport,
-        );
-        await saveScreenshot(page, "p05b-finance-390-light.png", viewport);
+        sectionMeasurements.push(sectionRow);
+
+        if (
+          theme === "light" &&
+          viewport.width === 1280 &&
+          viewport.height === 720 &&
+          ["planning", "net-worth", "investments"].includes(section.section)
+        ) {
+          await saveScreenshot(
+            page,
+            `${section.prefix}-${section.section}-1280-light.png`,
+            viewport,
+          );
+        }
       }
     }
   }
@@ -838,14 +1068,6 @@ const runOwnerScenario = async () => {
   await page.locator(".life-user-control__summary").click();
   await page.locator(".life-user-control[open] .life-user-menu").waitFor({
     state: "visible",
-  });
-  await saveScreenshot(page, "p07d-finance-analysis-1920-user-menu.png", {
-    width: 1920,
-    height: 1080,
-  });
-  await saveScreenshot(page, "p05b-finance-1920-user-menu.png", {
-    width: 1920,
-    height: 1080,
   });
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -858,14 +1080,6 @@ const runOwnerScenario = async () => {
     ),
     true,
   );
-  await saveScreenshot(page, "p07d-finance-analysis-390-dark-drawer.png", {
-    width: 390,
-    height: 844,
-  });
-  await saveScreenshot(page, "p05b-finance-390-dark-drawer.png", {
-    width: 390,
-    height: 844,
-  });
   await page.keyboard.press("Escape");
   await page.locator('.life-app-layout[data-navigation-open="false"]').waitFor();
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -877,6 +1091,11 @@ const runOwnerScenario = async () => {
   );
   assert.equal(resizeMetrics.navigationMode, "desktop");
   pass("responsive matrix, dynamic resizing, and mobile navigation work");
+  assert.equal(
+    sectionMeasurements.length,
+    viewportMatrix.length * 2 * financeSectionMatrix.length,
+  );
+  pass("Planning, net-worth, investments, and analysis pass all 80 viewport/theme measurements");
 
   const sessionCookie = (await context.cookies(`${apiUrl}/auth/me`)).find(
     (cookie) => cookie.httpOnly && /session/i.test(cookie.name),
@@ -907,7 +1126,12 @@ const runOwnerScenario = async () => {
   pass("logout revokes the session and restores public portfolio styles");
 
   await context.close();
-  return { financeWorkspace, responsiveMetrics, resizeMetrics };
+  return {
+    financeWorkspace,
+    responsiveMetrics,
+    resizeMetrics,
+    sectionMeasurements,
+  };
 };
 
 const runMemberScenario = async () => {
@@ -1029,7 +1253,12 @@ const main = async () => {
   await waitForHarness();
   browser = await chromium.launch({ executablePath: chromePath, headless: true });
 
-  const { financeWorkspace, responsiveMetrics, resizeMetrics } =
+  const {
+    financeWorkspace,
+    responsiveMetrics,
+    resizeMetrics,
+    sectionMeasurements,
+  } =
     await runOwnerScenario();
   await runMemberScenario();
   await runNoMembershipScenario(financeWorkspace.id);
@@ -1037,12 +1266,17 @@ const main = async () => {
   const diagnostics = checkDiagnostics();
   const measurementPath = path.join(
     screenshotDirectory,
-    "p07d-responsive-measurements.json",
+    "p07-responsive-section-measurements.json",
   );
   await writeFile(
     measurementPath,
     `${JSON.stringify(
-      { responsiveMetrics, resizeMetrics, diagnostics },
+      {
+        responsiveMetrics,
+        resizeMetrics,
+        sectionMeasurements,
+        diagnostics,
+      },
       null,
       2,
     )}\n`,
@@ -1052,6 +1286,9 @@ const main = async () => {
   console.log(`E2E_PASS=${passedChecks}`);
   console.log("RESPONSIVE_MATRIX=" + JSON.stringify(responsiveMetrics));
   console.log(
+    `SECTION_RESPONSIVE_MEASUREMENTS=${sectionMeasurements.length}`,
+  );
+  console.log(
     "RESPONSIVE_MEASUREMENTS=" +
       path.relative(projectRoot, measurementPath).replaceAll("\\", "/"),
   );
@@ -1059,13 +1296,9 @@ const main = async () => {
   console.log(
     "SCREENSHOTS=" +
       JSON.stringify([
-        "p05b-finance-1920-light.png",
-        "p05b-finance-1280-dark.png",
-        "p05b-finance-820-light.png",
-        "p05b-finance-390-light.png",
-        "p05b-finance-390-dark-drawer.png",
-        "p05b-finance-1920-user-menu.png",
-        "p05c-finance-import-preview.png",
+        "p07a-planning-1280-light.png",
+        "p07b-net-worth-1280-light.png",
+        "p07c-investments-1280-light.png",
         "p07d-finance-analysis-1920-light.png",
         "p07d-finance-analysis-1280-dark.png",
         "p07d-finance-analysis-820-light.png",

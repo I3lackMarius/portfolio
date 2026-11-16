@@ -230,6 +230,8 @@ const newIdempotencyKey = () => {
 const formatApiError = (error) =>
   error?.response?.data?.code || error?.message || "FINANCE_REQUEST_FAILED";
 
+const EMPTY_FINANCE_LIST = Object.freeze([]);
+
 const accountTypeLabel = (type, text) =>
   ({
     checking: text.checking,
@@ -318,12 +320,12 @@ const FinancePage = () => {
     };
   }, [selectedTenantId, reloadKey]);
 
-  const categories = data?.categories ?? [];
+  const categories = data?.categories ?? EMPTY_FINANCE_LIST;
   const activeCategories = useMemo(
     () => categories.filter((category) => category.status === "active"),
     [categories],
   );
-  const accounts = data?.accounts ?? [];
+  const accounts = data?.accounts ?? EMPTY_FINANCE_LIST;
   const activeAccounts = useMemo(
     () => accounts.filter((account) => account.status === "active"),
     [accounts],

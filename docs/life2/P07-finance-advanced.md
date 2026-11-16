@@ -1,63 +1,283 @@
-# P07 — Finance Advanced
+# P07 — Finance Advanced: final acceptance
 
-## Milestone status
+## Decision
 
-P07A–P07D are implemented on `life2/p07-finance-advanced`. The work extends
-the existing tenant-scoped Finance ledger; it does not introduce a second
-transaction source. Recorded totals remain separate by currency, unavailable
-values remain explicit, and hypothetical data does not mutate ledger records.
+**COMPLETATO PARZIALMENTE — P07 presenta requisiti essenziali mancanti.**
 
-This is a local milestone only. No push, merge, deployment, or P08 work was
-performed.
+P07A–P07D remain implemented on `life2/p07-finance-advanced`, based on
+P07D checkpoint `df01d20`. The acceptance pass did not rewrite the phases. It
+added a synthetic cross-module financial-invariant test, expanded browser
+coverage, corrected four unstable Hook dependencies in `FinancePage.jsx`, and
+captured permanent P07A/P07B/P07C screenshots.
 
-## Phase reports
+The canonical Finance transaction ledger remains the source of recorded
+activity. The arithmetic and APIs listed as operational below are verified;
+however, the investment-to-ledger link used by the acceptance scenario was
+represented by a synthetic unclassified ledger transaction inserted directly
+in the test. The app does not yet provide an atomic user flow that links that
+transfer to an investment operation. This and the other essential gaps below
+prevent full Product Owner acceptance.
 
-- [P07A — Budget and Cash Flow](./P07A-budget-cashflow.md): budgets, recurring
-  plans, occurrence decisions, cash-flow views, and virtual savings goals.
-- [P07B — Net Worth, Assets and Liabilities](./P07B-net-worth.md): dated
-  valuations, historical lookups, and per-currency net-worth totals.
-- [P07C — Investments](./P07C-investments.md): investment portfolios,
-  append-only operations, manual valuations, and net-worth integration.
-- [P07D — Financial Intelligence and Reports](./P07D-financial-intelligence.md):
-  analytics, KPIs, deterministic insights, explicit-input forecasts/scenarios,
-  reports, and safe CSV export.
+No branch was created, `main` was not changed, and no merge, push, deployment,
+or P08 work was performed.
 
-## Consolidated verification
+## Requirement assessment
 
-Final validation used the Node.js 26.13.1 runtime and synthetic data:
+“Essential” here means explicitly included in the P07 acceptance requirements
+checked for this final pass. Features explicitly marked optional, or that are
+correctly unavailable in the absence of required data, are identified
+separately.
 
-- Full Node test suite: **241 passed, 0 failed, 0 skipped**.
-- Express/MongoDB Finance integration tests run with an ephemeral replica set;
-  no production database or credentials were used.
-- Isolated browser E2E: **19 checkpoints passed**, including public portfolio,
-  authentication, workspace/member access, Finance, forecasts/scenarios,
-  report/export, logout revocation, and development-only Design Lab access.
-- Responsive validation: **10 actual browser sizes × 2 themes = 20
-  measurements**, with no horizontal overflow. Dynamic resizing, mobile drawer,
-  and desktop user menu were exercised. Measurement output is stored in
-  [p07d-responsive-measurements.json](./screenshots/p07d-responsive-measurements.json).
-- Production build passed with a temporary empty Vite `envDir` and temporary
-  output. The Design Lab route/component is excluded from production JavaScript;
-  shared global CSS selectors remain.
-- ESLint passed on new P07D code and changed backend/API modules. The existing
-  direct lint of `FinancePage.jsx` still reports 53 PropTypes errors and 4 Hook
-  dependency warnings in legacy inline components; see the phase reports.
-- Existing non-fatal build warnings: stale `caniuse-lite` data, `eval` in
-  `three-stdlib/libs/lottie.js`, and a chunk above Vite's 500 kB advisory
-  threshold.
-- `.env` is ignored and not tracked. No OpenCode/Ollama delegation was used.
+### P07A — budget and cash flow
 
-P07D's screenshots and visual comparison are documented in its phase report.
-The Analysis panel still requires Italian localization; financial runway,
-currency conversion, investment performance/tax-lot calculations, and
-historical net-worth trend generation remain unavailable rather than being
-estimated.
+| Requisito | Stato implementativo | Evidenza | Test disponibile | Eventuale limitazione |
+| --- | --- | --- | --- | --- |
+| Budget, allocazioni e copia al periodo successivo | Operativo | `FinancePlanningPanel.jsx`; budget tenant-scoped | Finance integration; browser creates and copies a budget | No cross-currency budget conversion |
+| Rimborsi/reversal e trasferimenti | Operativo per gli effetti sul ledger | Reversal firmate riducono le spese; trasferimenti distinguono capitale e commissioni | `budgetPlanning.test.js`; atomic transfer integration; browser transfer/reversal | Nessun flusso separato che colleghi un rimborso alla spesa originaria |
+| Ricorrenze e collegamento a movimento esistente | Operativo | Occorrenze previsionali si registrano collegandole a un movimento già registrato | Finance integration; browser links a synthetic movement | Non genera automaticamente un movimento ledger |
+| Obiettivi e contributi virtuali | Operativo | Contributi non modificano liquidità o ledger | Finance integration; browser records a contribution | Nessun movimento reale viene creato per scelta di dominio |
+| Cash flow | Operativo | Entrate, consumi, trasferimenti, commissioni e forecast hanno totali distinti per valuta | Domain/integration tests; analytics API and browser | Nessuna conversione valutaria |
+| Regole deterministiche di categorizzazione, priorità, protezione delle modifiche manuali, preview/conferma retroattiva | **Assente — essenziale** | Le transazioni accettano una categoria esplicita; non esiste un motore di regole o una preview di riclassificazione | Nessun test di questa funzionalità | Requisito funzionale da implementare prima dell’accettazione |
 
-## Local verification workflow
+### P07B — net worth
 
-The test and browser harness use synthetic accounts and a temporary MongoDB
-replica set. For the browser workflow, see the reproducible commands in
-[P07D-financial-intelligence.md](./P07D-financial-intelligence.md). The
-synthetic app is exposed at `http://127.0.0.1:5173/`, with its Express API at
-`http://127.0.0.1:5001`; the owner login is `finance-owner@example.test` and
-uses only the disposable password assigned to the harness.
+| Requisito | Stato implementativo | Evidenza | Test disponibile | Eventuale limitazione |
+| --- | --- | --- | --- | --- |
+| Asset, passività e valutazioni storiche | Operativo | Modelli separati e valorizzazioni datate; snapshot per valuta | Finance integration; browser Net Worth; screenshot P07B | Valori inseriti manualmente |
+| Immobili e quote di proprietà | Parziale | È presente il tipo asset `property`; non esiste una percentuale/ quota di proprietà | Nessun test per quote | Quote e quota netta sono **essenziali mancanti** |
+| Mutui e capitale residuo | Parziale | Il mutuo è una passività con saldo/valutazioni manuali | Finance integration per passività e storici | Non è un piano di ammortamento |
+| Rata collegata al ledger, ripartizione capitale/interessi/commissioni e piano indicativo | **Assente — essenziale** | Nessun riferimento a transazione/rata o piano nel modello liability e nella UI | Nessun test di collegamento o ammortamento | Saldo residuo aggiornabile solo tramite valutazione manuale |
+| Tassi di cambio manuali e conversioni datate | **Assente — essenziale** | I totali restano separati per valuta; non esiste un archivio FX | I test verificano la separazione delle valute | Nessuna conversione o patrimonio consolidato multi-valuta |
+| Patrimonio netto senza doppio conteggio | Operativo nei dati collegati disponibili; integrazione limitata | Conti, liquidità d’investimento e strumenti sono aggregati come componenti distinte | Test d’invariante e integrazione net-worth | Senza link ledger-investimento, l’app non può impedire il doppio conteggio in ogni flusso utente |
+
+### P07C — investments
+
+| Requisito | Stato implementativo | Evidenza | Test disponibile | Eventuale limitazione |
+| --- | --- | --- | --- | --- |
+| Portafogli, strumenti, acquisti/vendite, quote frazionarie | Operativo | Quantità a scala `10^8`; timeline rifiuta cassa negativa e vendite scoperte | Domain/integration; browser trade and valuation | Nessun collegamento a broker esterni |
+| Costo medio | **Assente — essenziale** | Lo snapshot contiene quantità e cassa, non costo medio per posizione | Nessun test di costo medio | Non si può verificare profitto/perdita per posizione |
+| Commissioni, dividendi, versamenti e prelievi | Operativo | Tipi operazione distinti; cassa e contributi calcolati in minor units | Domain/integration; browser contribution/trade | — |
+| Posizioni iniziali | **Assente — essenziale come operazione esplicita** | Non esiste un tipo di operazione di apertura/posizione iniziale | Nessun test | L’acquisto può rappresentare le quote, ma non conserva la natura di saldo iniziale |
+| Valutazioni | Operativo | Valutazioni datate e stato stale se precedono l’ultimo trade | Finance integration; browser; screenshot P07C | Prezzi inseriti manualmente |
+| Performance | Parziale | Valore corrente e P/L aggregato rispetto ai contributi netti; nessun costo medio o rendimento per posizione | Integration e net-worth | XIRR e TWR sono opzionali quando mancano dati; costo basis e performance realizzata restano mancanti |
+| PAC e contributi previsti/effettivi | **Assente — essenziale** | Non esiste un piano di contribuzione periodico né confronto pianificato/effettivo | Nessun test | Nessuna previsione di PAC |
+| Collegamento al ledger e operazioni composte atomiche | **Assente — essenziale** | Operazioni investimento e movimenti ledger sono risorse separate | Il test P07 usa un movimento sintetico inserito direttamente, non un flusso UI/API di collegamento | Non è garantita una singola operazione atomica tra trasferimento e investimento; rischio di duplicazione se i due flussi vengono registrati separatamente |
+| Correzioni auditabili e idempotenza | Parziale / Operativo | Scrittura append-only, audit e idempotency key sulle operazioni | Finance integration copre audit/idempotenza | Non è esposta una procedura di correzione/reversal dell’operazione d’investimento |
+| Integrazione nel patrimonio | Operativo | Liquidità portafoglio e strumenti valutati sono esposti separatamente | Finance integration; browser net-worth | Dipende da un trasferimento ledger rappresentato correttamente |
+
+### P07D — financial intelligence
+
+| Requisito | Stato implementativo | Evidenza | Test disponibile | Eventuale limitazione |
+| --- | --- | --- | --- | --- |
+| KPI finanziari; cash flow e risparmio distinti | Operativo | Definizioni esplicite; liquidità, surplus operativo e flusso netto sono distinti | Analytics integration; browser Analysis | Tassi e totali rimangono per valuta |
+| Analisi spese e confronti temporali | Operativo | Categorie e periodi confrontabili dal ledger | Analytics domain/integration; browser expense report | Nessuna conversione FX |
+| Forecast e scenari senza mutazioni ledger | Operativo | Input espliciti e calcolo non persistente | Integration asserisce che i saldi non cambiano; browser forecast/scenarios | Orizzonte 1–120 mesi; nessun rendimento predefinito |
+| Insight | Operativo, insieme limitato di regole | Over-budget, crescita spese, movimenti bank-sync non classificati | Analytics integration | Nessuna raccomandazione, riconciliazione o insight sull’età dati bancaria |
+| Report mensili/annuali, patrimonio e investimenti | Operativo | Report basati sulle API esistenti | Analytics integration; browser monthly report | Serie storiche patrimoniali non inferite |
+| Export CSV protetto | Operativo | Neutralizzazione dei prefissi formula e risposta `no-store` | Integration verifica contenuto CSV | — |
+| Coerenza con Overview | Operativo per i dati correnti condivisi | Overview legge saldo e movimenti Finance live | Browser E2E | — |
+| Autonomia finanziaria | Non disponibile correttamente; incompleta | Il KPI espone `unavailable` finché non sono configurate categorie di spesa essenziali | Analytics integration verifica lo stato non disponibile | Nessun valore stimato o inventato; configurazione categorie ancora assente |
+
+## Invarianti finanziari verificati
+
+Il test sintetico d’integrazione in
+`backend/life/finance/finance.integration.test.js` verifica i valori seguenti
+in minor units EUR, senza database o conti bancari reali:
+
+1. Apertura conti: `2.000 + 500 = 2.500`.
+2. Entrate `+2.000`, spese `−700`, trasferimento interno `200` a saldo zero:
+   liquidità `3.800`; budget `900 − 700 = 200`; patrimonio iniziale
+   `3.800 + 100.000 − 60.000 = 43.800`.
+3. Uscita verso broker `−1.000`, acquisto di 10 quote a `100`, valutazione a
+   `110`: liquidità bancaria `2.800`, strumenti `1.100`, patrimonio `43.900`,
+   profitto non realizzato `100`.
+4. Consumo `700`; avanzo operativo `2.000 − 700 = 1.300`; variazione
+   complessiva della liquidità dall’apertura `2.800 − 2.500 = +300`.
+
+Forecast e scenari non cambiano il ledger. Il caso d’integrazione non prova
+però un collegamento end-to-end del trasferimento broker: la gamba di uscita
+viene inserita direttamente nel ledger sintetico, perché l’app non offre
+ancora il collegamento investimento-ledger richiesto.
+
+## Sicurezza e integrità dati
+
+- I test API e browser coprono isolamento tenant, membership owner/member,
+  entitlement Finance, accesso admin senza membership, cambio workspace,
+  sessione revocata al logout, idempotenza, transazioni atomiche dei
+  trasferimenti, import atomico, audit delle correzioni ledger e export.
+- Il browser cambia workspace e verifica che non rimangano visibili dati del
+  tenant precedente. La pagina Finance viene rimontata al cambio tenant.
+- Le richieste mutate dei flussi Finance usano la protezione CSRF esistente;
+  la suite include test dedicati del middleware e test d’integrazione autenticati.
+- Non sono state effettuate richieste Enable Banking live; i flussi bancari
+  coperti sono sintetici/offline. Nessuna chiave PEM è stata letta.
+- `.env` è ignorato e non tracciato. La build è stata eseguita con `envDir`
+  temporaneo vuoto e variabili di credenziale esplicitamente rimosse.
+
+I quattro warning `react-hooks/exhaustive-deps` di `FinancePage.jsx` sono stati
+corretti stabilizzando i fallback di categorie e conti. Un confronto ESLint
+contro `df01d20` conferma `4 → 0` warning Hook e nessun nuovo finding; restano
+gli stessi 53 errori `react/prop-types`, debito tecnico preesistente. Non sono
+state aggiunte eccezioni ESLint.
+
+## Verifica finale
+
+| Verifica | Risultato |
+| --- | --- |
+| Branch/checkpoint | `life2/p07-finance-advanced`, base `df01d20` |
+| Suite completa Node 26.13.1 | **242 passati, 0 falliti, 0 saltati** |
+| Browser E2E sintetico | **22 checkpoint passati** |
+| Matrice responsive della shell | 20 misure (10 viewport × 2 temi) |
+| Matrice sezioni Planning / Net worth / Investments / Analysis | **80 misure** (4 × 10 viewport × 2 temi), overflow orizzontale: **0** |
+| Errori JS browser | 0 page errors; 0 richieste fallite non cancellate; 0 HTTP inattesi. I 6 errori console sono 401 attesi dai probe anonimi |
+| Build produzione | Superata con `vite.config.js` reale e `envDir` vuoto |
+| ESLint | Passati test e harness modificati; `FinancePage.jsx` invariato a 53 errori PropTypes, warning Hook 0 (baseline 4) |
+| `git diff --check` | Passato |
+| Processi browser/API | Harness terminato; porte 5173 e 5001 chiuse |
+
+I 22 checkpoint E2E coprono portfolio pubblico, login, workspace Finance,
+movimenti/trasferimenti/import CSV, Planning, immobili/passività,
+investimenti, Analysis e report CSV, coerenza Overview, cambio workspace,
+accesso negato senza entitlement/membership, permessi member, revoca server-side
+al logout, persistenza tema, drawer mobile e menu utente.
+
+La matrice usa i viewport
+`320×568, 390×844, 430×932, 768×1024, 820×1180, 1024×768, 1280×720,
+1440×900, 1920×1080, 2560×1440` in Light e Dark. Le quattro sezioni sono
+state misurate individualmente. Planning ha 1 form, Net worth 4, Investments
+3; Analysis mostra 1 tabella e 0 grafici (il trend è una tabella). Il JSON
+completo, inclusi dimensioni shell/sidebar/contenuto e modalità navigazione,
+è [p07-responsive-section-measurements.json](./screenshots/p07-responsive-section-measurements.json).
+Il drawer mobile, il menu utente desktop e il ridimensionamento dinamico sono
+stati verificati.
+
+La build ha caricato `vite.config.js` effettivo (Vite 4.5.9 e plugin React),
+impostando solo `envDir` e `outDir` temporanei. Non ha usato `configFile:false`
+né letto `.env`. Risultati: JavaScript minificato **1.538.284 byte**
+(439,50 kB gzip), CSS **86.596 byte** (15,63 kB gzip); tutti gli asset emessi
+ammontano a **21.205.691 byte**, inclusi media portfolio legacy. La route e i
+componenti Design Lab, Overview Preview e i relativi fixture, i fixture
+banking sintetici e le stringhe dei test finanziari sintetici non compaiono
+nel JavaScript di produzione. I selettori CSS globali `.life-design-lab`
+restano nel CSS condiviso. Restano warning tecnici noti: dati Browserslist
+obsoleti, `eval` in `three-stdlib/libs/lottie.js` e chunk JavaScript oltre la
+soglia consultiva Vite di 500 kB.
+
+La suite completa è stata eseguita con Node 26.13.1 e bootstrap di test:
+
+```powershell
+$node = "$env:TEMP\life2-node-v26.13.1\node-v26.13.1-win-x64\node.exe"
+$testEnv = [System.Uri]::new((Resolve-Path 'backend\testEnv.js').Path).AbsoluteUri
+foreach ($name in @('MONGODB_URI','APP_ORIGINS','LOGIN_RATE_LIMIT_SECRET','EMAIL_USER','EMAIL_PASS','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET')) { Remove-Item "Env:\$name" -ErrorAction SilentlyContinue }
+$env:NODE_ENV = 'test'
+& $node --import $testEnv --test
+```
+
+Comando riproducibile per la build effettiva, con configurazione repository,
+`envDir` vuoto e output temporaneo:
+
+```powershell
+$node = "$env:TEMP\life2-node-v26.13.1\node-v26.13.1-win-x64\node.exe"
+$run = [guid]::NewGuid().ToString('N')
+$env:P07_EMPTY_ENV = Join-Path $env:TEMP "life2-p07-empty-env-$run"
+$env:P07_BUILD_OUT = Join-Path $env:TEMP "life2-p07-build-$run"
+New-Item -ItemType Directory -Force -Path $env:P07_EMPTY_ENV,$env:P07_BUILD_OUT | Out-Null
+@'
+import path from "node:path";
+import process from "node:process";
+import { build } from "vite";
+for (const key of Object.keys(process.env)) {
+  if (key.startsWith("VITE_")) delete process.env[key];
+}
+for (const key of ["MONGODB_URI", "APP_ORIGINS", "LOGIN_RATE_LIMIT_SECRET", "EMAIL_USER", "EMAIL_PASS", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) delete process.env[key];
+process.env.NODE_ENV = "production";
+await build({
+  configFile: path.resolve("vite.config.js"),
+  envDir: process.env.P07_EMPTY_ENV,
+  mode: "production",
+  build: { outDir: process.env.P07_BUILD_OUT, emptyOutDir: true },
+});
+'@ | & $node --input-type=module
+```
+
+## Screenshot e confronto v0.4
+
+Gli screenshot P07A/P07B/P07C sono stati catturati da Chrome reale tramite
+`page.screenshot()` a `1280×720`, tema Light:
+
+- [P07A — Planning](./screenshots/p07a-planning-1280-light.png)
+- [P07B — Net worth](./screenshots/p07b-net-worth-1280-light.png)
+- [P07C — Investments](./screenshots/p07c-investments-1280-light.png)
+
+Sono mantenuti i sei screenshot P07D già committati:
+
+- [Desktop 1920×1080, Light](./screenshots/p07d-finance-analysis-1920-light.png)
+- [Laptop 1280×720, Dark](./screenshots/p07d-finance-analysis-1280-dark.png)
+- [Tablet 820×1180, Light](./screenshots/p07d-finance-analysis-820-light.png)
+- [Mobile 390×844, Light](./screenshots/p07d-finance-analysis-390-light.png)
+- [Mobile 390×844, Dark, drawer aperto](./screenshots/p07d-finance-analysis-390-dark-drawer.png)
+- [Desktop 1920×1080, menu utente aperto](./screenshots/p07d-finance-analysis-1920-user-menu.png)
+
+Il confronto visuale è stato fatto con i riferimenti
+[v0.4 1280×720 Dark](../design/reference/life2-v04-1280-dark.png) e
+[v0.4 1920×1080 Light](../design/reference/life2-v04-1920-light.png).
+P07D e il riferimento 1920×1080 condividono superfici chiare, card
+arrotondate e accenti viola, ma non sono pixel-identici: il riferimento è
+un’Overview dimostrativa con sidebar curva viola, widget attività/abitudini e
+grafico; P07D è l’area Finance con sidebar neutra, navigazione/tab orizzontali,
+KPI e dati sintetici. P07A/B/C mostrano viste funzionali diverse e Light,
+mentre il riferimento 1280 è Dark: il confronto è quindi strutturale e non
+una prova di parità cromatica pixel-perfect. Nessuna dichiarazione
+pixel-perfect viene fatta.
+
+## Commit e limitazioni
+
+Checkpoint intermedi invariati:
+
+- P06C: `11ef5ae`
+- P07A: `09f906b`
+- P07B: `042f431`
+- P07C: `3237806`
+- P07D: `df01d20`
+
+Le limitazioni funzionali essenziali non implementate (regole di
+categorizzazione retroattiva; quote immobiliari; gestione completa mutui e
+FX; costo medio, posizioni iniziali e PAC; link atomico investimenti-ledger e
+correzioni investimento) sono elencate nella matrice e devono essere
+completate prima di dichiarare P07 pronta all’accettazione. XIRR/TWR sono
+opzionali quando i dati non bastano; prezzi automatici, integrazione broker,
+serie storiche patrimoniali non disponibili, grafici di trend, localizzazione
+italiana di Analysis, selettori UI per periodi custom e i 53 PropTypes sono
+limiti opzionali o debito tecnico, non sostituti delle lacune essenziali.
+
+## Procedura browser sintetica per Product Owner
+
+Il server non è lasciato attivo e non esiste un URL remoto pubblicato da questa
+verifica. Dopo aver avviato il comando sottostante, il Product Owner può aprire
+`http://127.0.0.1:5173/`; è un URL locale disponibile solo sulla macchina che
+esegue il harness. La API sintetica è `http://127.0.0.1:5001`. Credenziali:
+`finance-owner@example.test` e la password temporanea scelta sotto. Selezionare
+`Finance workspace`, quindi Finance e le tab da verificare. Fermare il server
+con Ctrl+C.
+
+```powershell
+$node = "$env:TEMP\life2-node-v26.13.1\node-v26.13.1-win-x64\node.exe"
+$env:P05B_TEST_PASSWORD = 'Synthetic-P07-Manual-2026!'
+$env:NODE_ENV = 'test'
+& $node backend\scripts\startLifeP05BBrowserHarness.js
+```
+
+Per ripetere l’intera suite browser, usare lo stesso Node 26.13.1:
+
+```powershell
+$node = "$env:TEMP\life2-node-v26.13.1\node-v26.13.1-win-x64\node.exe"
+$env:P05B_TEST_PASSWORD = 'Synthetic-P07-Test-Only-2026!'
+$env:P05B_PLAYWRIGHT_CORE_DIR = "$env:TEMP\life2-p06c-playwright"
+$env:P05B_CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+$env:P05B_SCREENSHOT_DIR = (Join-Path (Get-Location) 'docs\life2\screenshots')
+$env:NODE_ENV = 'test'
+& $node backend\scripts\testLifeP05BBrowser.js
+```
+
+Il runner crea e rimuove browser context isolati, Express, MongoDB effimero e
+Vite; non usa il profilo Chrome personale. Password e account sono sintetici.
