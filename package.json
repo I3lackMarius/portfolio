@@ -16,6 +16,7 @@
     "test:p03-browser": "node backend/scripts/testLifeP03Browser.js",
     "test:p05b-browser": "node backend/scripts/testLifeP05BBrowser.js",
     "test:p05c-browser": "node backend/scripts/testLifeP05BBrowser.js",
+    "test:p08-browser": "node backend/scripts/testLifeP08Browser.js",
     "seed:content": "node backend/scripts/seedSiteContent.js",
     "seed:content:dry": "node backend/scripts/seedSiteContent.js --dry-run",
     "promote:admin": "node backend/scripts/promoteAdmin.js",

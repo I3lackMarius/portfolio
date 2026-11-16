@@ -49,6 +49,6 @@ label.
 node --test backend/life/journal/domain/journal.test.js backend/life/journal/journal.integration.test.js
 ```
 
-The real Vite configuration compiled with an empty environment directory. The
-remaining P08C work is period statistics and configurable wellbeing goals;
-P08D adds Overview integration and full browser/responsive acceptance.
+The real Vite configuration compiled with an empty environment directory.
+P08C adds period statistics and configurable wellbeing goals; P08D completes
+the authorized Overview integration and browser/responsive acceptance.

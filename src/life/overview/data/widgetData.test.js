@@ -4,6 +4,7 @@ import {
   getDailyQuote,
   getFinanceOverviewData,
   getGoalProgress,
+  getJournalOverviewData,
   getRuntimeOverviewData,
 } from "./widgetData.js";
 
@@ -101,4 +102,63 @@ test("goal progress handles missing, zero, negative and exceeded targets", () =>
   assert.equal(getGoalProgress(Number.NaN, 10), null);
   assert.equal(getGoalProgress(15, 10), 100);
   assert.equal(getGoalProgress(-5, 10), 0);
+});
+
+test("Journal Overview exposes only habit and numeric-goal fields", () => {
+  const data = getJournalOverviewData(
+    {
+      journalDate: "2026-11-15",
+      timezone: "Europe/Rome",
+      status: "ready",
+      items: [
+        {
+          id: "habit-1",
+          name: "Read",
+          completed: true,
+          privateNote: "must not reach Overview",
+        },
+      ],
+      goals: [
+        {
+          id: "journal-sleepHours",
+          metric: "sleepHours",
+          value: 7.5,
+          target: 8,
+          module: "journal",
+          note: "must not reach Overview",
+        },
+      ],
+      reflections: { gratitude: "private" },
+    },
+    "en-GB",
+  );
+
+  assert.deepEqual(data["daily-habits"], {
+    status: "ready",
+    items: [{ id: "habit-1", name: "Read", completed: true }],
+  });
+  assert.deepEqual(data["daily-goals"], {
+    status: "ready",
+    goals: [
+      {
+        id: "journal-sleepHours",
+        label: "Sleep",
+        value: 7.5,
+        target: 8,
+        unit: "h",
+        module: "journal",
+      },
+    ],
+  });
+  assert.throws(
+    () =>
+      getJournalOverviewData({
+        journalDate: "2026-11-15",
+        timezone: "not-an-iana-time-zone",
+        status: "empty",
+        items: [],
+        goals: [],
+      }),
+    TypeError,
+  );
 });

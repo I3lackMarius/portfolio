@@ -112,6 +112,8 @@ const seedSyntheticData = async () => {
     { Tenant },
     { Membership },
     { Entitlement },
+    { default: JournalEntry },
+    { default: JournalProfile },
     { tenantService },
     { membershipRepository },
     { entitlementRepository },
@@ -123,6 +125,8 @@ const seedSyntheticData = async () => {
     import("../life/core/tenantRepository.js"),
     import("../life/core/membershipRepository.js"),
     import("../life/core/entitlementRepository.js"),
+    import("../life/journal/models/journalEntrySchema.js"),
+    import("../life/journal/models/journalProfileSchema.js"),
     import("../life/core/tenantService.js"),
     import("../life/core/membershipRepository.js"),
     import("../life/core/entitlementRepository.js"),
@@ -141,6 +145,8 @@ const seedSyntheticData = async () => {
     Tenant.init(),
     Membership.init(),
     Entitlement.init(),
+    JournalEntry.init(),
+    JournalProfile.init(),
   ]);
 
   const financeOwner = await createSyntheticUser(User, {
@@ -191,6 +197,81 @@ const seedSyntheticData = async () => {
     stores,
   );
 
+  const journalOwner = await createSyntheticUser(User, {
+    name: "Synthetic Journal Owner",
+    email: "journal-owner@example.test",
+  });
+  const journalWorkspace = await createWorkspace(
+    journalOwner,
+    {
+      name: "Journal workspace",
+      type: "personal",
+      role: "owner",
+      modules: ["journal"],
+    },
+    stores,
+  );
+  const noJournalWorkspace = await createWorkspace(
+    journalOwner,
+    {
+      name: "Workspace without Journal",
+      role: "owner",
+      modules: [],
+    },
+    stores,
+  );
+  const journalTimezone = "Europe/Rome";
+  const journalDate = new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: journalTimezone,
+    year: "numeric",
+  })
+    .formatToParts(new Date())
+    .reduce(
+      (parts, { type, value }) => ({ ...parts, [type]: value }),
+      {},
+    );
+  const currentJournalDate = `${journalDate.year}-${journalDate.month}-${journalDate.day}`;
+  const journalProfile = await JournalProfile.create({
+    tenantId: journalWorkspace._id,
+    userId: journalOwner._id,
+    timezone: journalTimezone,
+    version: 1,
+    habits: [
+      {
+        name: "Morning reading",
+        frequencyPerWeek: 5,
+        status: "active",
+        sortOrder: 0,
+      },
+    ],
+  });
+  await JournalEntry.create({
+    tenantId: journalWorkspace._id,
+    userId: journalOwner._id,
+    journalDate: currentJournalDate,
+    timezone: journalTimezone,
+    status: "draft",
+    version: 1,
+    habitResponses: [
+      {
+        habitId: String(journalProfile.habits[0]._id),
+        labelSnapshot: "Morning reading",
+        value: "yes",
+      },
+    ],
+    wellbeing: {
+      sleepHours: 7.5,
+      waterLiters: 2.25,
+      steps: 8000,
+      workoutMinutes: 30,
+      energy: 7,
+    },
+    mood: ["focused"],
+    notes: "Synthetic P08 browser fixture",
+  });
+
   await createSyntheticUser(User, {
     name: "Synthetic Admin Without Membership",
     email: "admin-no-workspace@example.test",
@@ -202,7 +283,13 @@ const seedSyntheticData = async () => {
     localeDocuments.map(({ locale, content }) => ({ locale, content })),
   );
 
-  return { alternateFinanceWorkspace, financeWorkspace, noFinanceWorkspace };
+  return {
+    alternateFinanceWorkspace,
+    financeWorkspace,
+    journalWorkspace,
+    noFinanceWorkspace,
+    noJournalWorkspace,
+  };
 };
 
 const start = async () => {
@@ -221,7 +308,9 @@ const start = async () => {
   const {
     alternateFinanceWorkspace,
     financeWorkspace,
+    journalWorkspace,
     noFinanceWorkspace,
+    noJournalWorkspace,
   } = await seedSyntheticData();
   const { default: app } = await import("../app.js");
 
@@ -292,6 +381,9 @@ const start = async () => {
   );
   console.log(
     `Synthetic workspaces seeded: ${financeWorkspace.name}, ${noFinanceWorkspace.name}, ${alternateFinanceWorkspace.name}`,
+  );
+  console.log(
+    `Synthetic Journal workspaces seeded: ${journalWorkspace.name}, ${noJournalWorkspace.name}; login: journal-owner@example.test`,
   );
 
   await waitForStop(viteProcess);

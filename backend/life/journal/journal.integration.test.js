@@ -601,3 +601,86 @@ test('habits are personal, versioned, reorderable, and preserved in saved entrie
   );
   assert.equal(longRange.status, 400);
 });
+
+test('Overview returns only the authenticated user journal projection', async () => {
+  const member = await createIdentity('journal-overview-member@example.test');
+  const owner = await createIdentity('journal-overview-owner@example.test');
+  const tenant = await createJournalWorkspace('Overview Journal', [
+    { user: owner.user, role: 'owner' },
+    { user: member.user, role: 'member' },
+  ]);
+  const memberAuth = await authenticate(member);
+  const ownerAuth = await authenticate(owner);
+
+  const createdHabit = await request(memberAuth, tenant._id, '/habits', {
+    method: 'POST',
+    body: { name: 'Read', version: 0 },
+  });
+  assert.equal(createdHabit.status, 200);
+  const habitId = (await createdHabit.json()).habits[0].id;
+  const entry = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-09',
+    {
+      method: 'PUT',
+      body: {
+        version: 0,
+        notes: 'Private synthetic reflection',
+        habitResponses: [{ habitId, value: 'yes' }],
+        wellbeing: { sleepHours: 7.5, waterLiters: 2.25 },
+      },
+    },
+  );
+  assert.equal(entry.status, 200);
+
+  const response = await request(
+    memberAuth,
+    tenant._id,
+    '/overview?asOf=2025-03-09',
+  );
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const overview = await response.json();
+  assert.deepEqual(overview, {
+    journalDate: '2025-03-09',
+    timezone: 'Europe/Rome',
+    status: 'ready',
+    items: [{ id: habitId, name: 'Read', completed: true }],
+    goals: [
+      {
+        id: 'journal-sleepHours',
+        metric: 'sleepHours',
+        value: 7.5,
+        target: 8,
+        module: 'journal',
+      },
+      {
+        id: 'journal-waterLiters',
+        metric: 'waterLiters',
+        value: 2.25,
+        target: 2,
+        module: 'journal',
+      },
+    ],
+  });
+  assert.equal(
+    JSON.stringify(overview).includes('Private synthetic reflection'),
+    false,
+  );
+
+  const ownerResponse = await request(
+    ownerAuth,
+    tenant._id,
+    '/overview?asOf=2025-03-09',
+  );
+  assert.equal(ownerResponse.status, 200);
+  assert.deepEqual(await ownerResponse.json(), {
+    journalDate: '2025-03-09',
+    timezone: 'Europe/Rome',
+    status: 'empty',
+    items: [],
+    goals: [],
+  });
+  assert.equal(await JournalProfile.countDocuments(), 1);
+});

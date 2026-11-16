@@ -361,10 +361,6 @@ export const JournalPage = () => {
   const [selectedDate, setSelectedDate] = useState(
     getDateKey(new Date(), DEFAULT_TIME_ZONE),
   );
-  const visibleSearchResults =
-    searchResults?.tenantId === selectedTenantId
-      ? searchResults.entries
-      : null;
   const [entryData, setEntryData] = useState({
     key: "",
     loading: true,
@@ -395,6 +391,10 @@ export const JournalPage = () => {
   const [searchResults, setSearchResults] = useState(null);
   const [searchError, setSearchError] = useState("");
   const [searchBusy, setSearchBusy] = useState(false);
+  const visibleSearchResults =
+    searchResults?.tenantId === selectedTenantId
+      ? searchResults.entries
+      : null;
 
   const timezone =
     settings.tenantId === selectedTenantId
@@ -888,7 +888,14 @@ export const JournalPage = () => {
       const { data } = await api.put(
         `/life/v1/journal/entries/${selectedDate}`,
         {
-          ...currentEntry.content,
+          timezone: currentEntry.content.timezone,
+          habitResponses: currentEntry.content.habitResponses,
+          wellbeing: currentEntry.content.wellbeing,
+          mood: currentEntry.content.mood,
+          reflections: currentEntry.content.reflections,
+          story: currentEntry.content.story,
+          healthNotes: currentEntry.content.healthNotes,
+          notes: currentEntry.content.notes,
           version: currentEntry.entry?.version ?? 0,
         },
         { params: { tenantId: selectedTenantId } },
@@ -1093,8 +1100,8 @@ export const JournalPage = () => {
   const renderWellbeingFields = () => (
     <div className="journal-wellbeing-grid">
       {[
-        ["sleepHours", "number", 0, 24, "0.5"],
-        ["waterLiters", "number", 0, 30, "0.1"],
+        ["sleepHours", "number", 0, 24, "any"],
+        ["waterLiters", "number", 0, 30, "any"],
         ["steps", "number", 0, 300000, "1"],
         ["workoutMinutes", "number", 0, 1440, "1"],
         ["energy", "number", 1, 10, "1"],
@@ -1937,8 +1944,8 @@ export const JournalPage = () => {
               />
               <div className="journal-settings-targets">
                 {[
-                  ["sleepHours", text.targetSleep, 0, 24, "0.5"],
-                  ["waterLiters", text.targetWater, 0, 30, "0.1"],
+                  ["sleepHours", text.targetSleep, 0, 24, "any"],
+                  ["waterLiters", text.targetWater, 0, 30, "any"],
                   ["steps", text.targetSteps, 0, 300000, "1"],
                   ["workoutMinutes", text.targetWorkout, 0, 1440, "1"],
                 ].map(([field, label, min, max, step]) => (

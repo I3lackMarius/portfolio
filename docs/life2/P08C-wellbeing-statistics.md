@@ -47,5 +47,6 @@ one workspace.
 node --test backend/life/journal/domain/journal.test.js backend/life/journal/journal.integration.test.js
 ```
 
-P08D remains: authorized Overview data, browser end-to-end flows, responsive
-viewport/theme verification, screenshots, and final acceptance documentation.
+P08D completes the authorized Overview projection, browser end-to-end flows,
+responsive viewport/theme verification, screenshots, and acceptance
+documentation in [P08D-overview-acceptance.md](./P08D-overview-acceptance.md).

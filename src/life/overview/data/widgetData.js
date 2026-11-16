@@ -135,6 +135,85 @@ export const getFinanceOverviewData = (summary, locale = "it-IT") => {
   };
 };
 
+export const getJournalOverviewData = (summary, locale = "it-IT") => {
+  if (
+    !summary ||
+    typeof summary.journalDate !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(summary.journalDate) ||
+    typeof summary.timezone !== "string" ||
+    !["ready", "empty"].includes(summary.status) ||
+    !Array.isArray(summary.items) ||
+    !Array.isArray(summary.goals) ||
+    !isValidTimeZone(summary.timezone) ||
+    !summary.items.every(
+      (item) =>
+        item &&
+        typeof item.id === "string" &&
+        typeof item.name === "string" &&
+        typeof item.completed === "boolean",
+    )
+  ) {
+    throw new TypeError("Journal Overview response is invalid");
+  }
+
+  const metricLabels = locale.startsWith("it")
+    ? {
+        sleepHours: ["Sonno", "h"],
+        waterLiters: ["Acqua", "L"],
+        steps: ["Passi", "passi"],
+        workoutMinutes: ["Movimento", "min"],
+      }
+    : {
+        sleepHours: ["Sleep", "h"],
+        waterLiters: ["Water", "L"],
+        steps: ["Steps", "steps"],
+        workoutMinutes: ["Movement", "min"],
+      };
+  const items = summary.items.map(({ id, name, completed }) => ({
+    id,
+    name,
+    completed,
+  }));
+  const goals = summary.goals.map((goal) => {
+    const labelAndUnit = metricLabels[goal?.metric];
+    if (
+      !labelAndUnit ||
+      typeof goal.id !== "string" ||
+      !Number.isFinite(goal.value) ||
+      (goal.target !== null && !Number.isFinite(goal.target)) ||
+      goal.module !== "journal"
+    ) {
+      throw new TypeError("Journal Overview goal is invalid");
+    }
+    return {
+      id: goal.id,
+      label: labelAndUnit[0],
+      value: goal.value,
+      target: goal.target,
+      unit: labelAndUnit[1],
+      module: "journal",
+    };
+  });
+
+  return {
+    "daily-habits": items.length
+      ? { status: "ready", items }
+      : { status: "empty", message: "No habits have been added yet." },
+    "daily-goals": goals.length
+      ? { status: "ready", goals }
+      : { status: "empty", message: "No Journal goals have a value today." },
+  };
+};
+
+const isValidTimeZone = (timeZone) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone }).format(0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const getGoalProgress = (value, target) => {
   if (
     !Number.isFinite(value) ||

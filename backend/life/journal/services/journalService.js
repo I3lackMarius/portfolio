@@ -568,6 +568,63 @@ export const createJournalService = ({
     };
   },
 
+  getOverview: async (context, query) => {
+    const identity = scopedIdentity(context);
+    const profile = await repository.findProfile(identity);
+    const timezone = profile?.timezone ?? DEFAULT_JOURNAL_TIME_ZONE;
+    const journalDate = query.asOf
+      ? assertJournalDate(query.asOf, 'asOf')
+      : getJournalDate(new Date(), timezone);
+    const entry = await repository.findEntryByDate({
+      ...identity,
+      journalDate,
+    });
+    const activeHabits = sortedHabits(profile?.habits).filter(
+      (habit) => habit.status === 'active',
+    );
+    const responses = new Map(
+      (entry?.habitResponses ?? []).map((response) => [
+        String(response.habitId),
+        response,
+      ]),
+    );
+    const items = activeHabits.map((habit) => ({
+      id: String(habit._id),
+      name: habit.name,
+      completed: responses.get(String(habit._id))?.value === 'yes',
+    }));
+    const targets =
+      toPlainObject(profile?.wellbeingTargets) ?? {
+        ...DEFAULT_WELLBEING_TARGETS,
+      };
+    const metricFields = [
+      'sleepHours',
+      'waterLiters',
+      'steps',
+      'workoutMinutes',
+    ];
+    const goals = metricFields
+      .filter(
+        (field) =>
+          typeof entry?.wellbeing?.[field] === 'number' &&
+          Number.isFinite(entry.wellbeing[field]),
+      )
+      .map((field) => ({
+        id: `journal-${field}`,
+        metric: field,
+        value: entry.wellbeing[field],
+        target: targets[field] ?? null,
+        module: 'journal',
+      }));
+    return {
+      journalDate,
+      timezone,
+      status: items.length ? 'ready' : 'empty',
+      items,
+      goals,
+    };
+  },
+
   getHabits: async (context) => {
     const identity = scopedIdentity(context);
     return toProfileHabits(await repository.findProfile(identity));
