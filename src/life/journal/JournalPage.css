@@ -56,6 +56,97 @@
   padding-top: 20px;
 }
 
+.journal-habit-checklist,
+.journal-habit-management,
+.journal-habit-create,
+.journal-habit-edit {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.journal-habit-checklist__row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--life-line);
+  padding: 10px 0;
+}
+
+.journal-habit-checklist__row--archived {
+  color: var(--life-muted);
+}
+
+.journal-habit-checklist__label,
+.journal-habit-list__details {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.journal-habit-checklist__label small,
+.journal-habit-list__details small {
+  color: var(--life-muted);
+  font-size: 11px;
+}
+
+.journal-habit-checklist__values,
+.journal-habit-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.journal-habit-value {
+  min-height: 34px;
+  border: 1px solid var(--life-line);
+  border-radius: 9px;
+  padding: 6px 9px;
+  background: var(--life-paper);
+  color: var(--life-ink);
+  cursor: pointer;
+}
+
+.journal-habit-value--selected {
+  border-color: var(--journal-accent);
+  background: var(--life-module-soft);
+  color: var(--journal-accent);
+  font-weight: 700;
+}
+
+.journal-habit-management {
+  border-top: 1px solid var(--life-line);
+  padding-top: 16px;
+}
+
+.journal-habit-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-habit-list > li {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  border-bottom: 1px solid var(--life-line);
+  padding-bottom: 10px;
+}
+
+.journal-habit-list__actions .life-button {
+  min-height: 34px;
+  padding: 7px 9px;
+}
+
+.journal-habit-edit {
+  width: 100%;
+}
+
 .journal-fields-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -300,6 +391,19 @@
   .journal-wellbeing-grid,
   .journal-sidebar {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .journal-habit-checklist__row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .journal-habit-checklist__values {
+    width: 100%;
+  }
+
+  .journal-habit-value {
+    flex: 1 1 20%;
   }
 
   .journal-form-actions {

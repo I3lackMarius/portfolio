@@ -352,3 +352,168 @@ test('profile timezone updates are versioned and retain a default without writes
   assert.equal(stale.status, 409);
   assert.equal((await stale.json()).code, 'JOURNAL_VERSION_CONFLICT');
 });
+
+test('habits are personal, versioned, reorderable, and preserved in saved entries', async () => {
+  const member = await createIdentity('journal-habits-member@example.test');
+  const owner = await createIdentity('journal-habits-owner@example.test');
+  const tenant = await createJournalWorkspace('Personal Habits', [
+    { user: owner.user, role: 'owner' },
+    { user: member.user, role: 'member' },
+  ]);
+  const memberAuth = await authenticate(member);
+  const ownerAuth = await authenticate(owner);
+
+  const empty = await request(memberAuth, tenant._id, '/habits');
+  assert.equal(empty.status, 200);
+  assert.deepEqual(await empty.json(), { habits: [], version: 0 });
+  assert.equal(await JournalProfile.countDocuments(), 0);
+
+  const created = await request(memberAuth, tenant._id, '/habits', {
+    method: 'POST',
+    body: { name: 'Daily movement', frequencyPerWeek: 5, version: 0 },
+  });
+  assert.equal(created.status, 200);
+  const firstVersion = await created.json();
+  assert.equal(firstVersion.version, 1);
+  const firstHabit = firstVersion.habits[0];
+  assert.match(firstHabit.id, /^[a-f\d]{24}$/i);
+
+  const duplicate = await request(memberAuth, tenant._id, '/habits', {
+    method: 'POST',
+    body: { name: 'daily movement', version: 1 },
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal((await duplicate.json()).code, 'JOURNAL_HABIT_NAME_CONFLICT');
+
+  const second = await request(memberAuth, tenant._id, '/habits', {
+    method: 'POST',
+    body: { name: 'Read', version: 1 },
+  });
+  assert.equal(second.status, 200);
+  const secondVersion = await second.json();
+  assert.equal(secondVersion.version, 2);
+  const secondHabit = secondVersion.habits.find(
+    (habit) => habit.name === 'Read',
+  );
+
+  const ownerHabits = await request(ownerAuth, tenant._id, '/habits');
+  assert.equal(ownerHabits.status, 200);
+  assert.deepEqual((await ownerHabits.json()).habits, []);
+
+  const forgedReference = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-10',
+    {
+      method: 'PUT',
+      body: {
+        version: 0,
+        habitResponses: [
+          {
+            habitId: '000000000000000000000000',
+            labelSnapshot: 'Unowned habit',
+            value: 'yes',
+          },
+        ],
+      },
+    },
+  );
+  assert.equal(forgedReference.status, 400);
+  assert.equal(
+    (await forgedReference.json()).code,
+    'JOURNAL_HABIT_REFERENCE_INVALID',
+  );
+
+  const reordered = await request(
+    memberAuth,
+    tenant._id,
+    '/habits/order',
+    {
+      method: 'PUT',
+      body: {
+        version: 2,
+        habitIds: [secondHabit.id, firstHabit.id],
+      },
+    },
+  );
+  assert.equal(reordered.status, 200);
+  const reorderedData = await reordered.json();
+  assert.equal(reorderedData.version, 3);
+  assert.deepEqual(
+    reorderedData.habits
+      .filter((habit) => habit.status === 'active')
+      .map((habit) => habit.id),
+    [secondHabit.id, firstHabit.id],
+  );
+
+  const entry = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-09',
+    {
+      method: 'PUT',
+      body: {
+        version: 0,
+        habitResponses: [
+          {
+            habitId: firstHabit.id,
+            labelSnapshot: 'Client supplied label must not persist',
+            value: 'yes',
+          },
+        ],
+      },
+    },
+  );
+  assert.equal(entry.status, 200);
+  const savedEntry = await entry.json();
+  assert.equal(savedEntry.habitResponses[0].labelSnapshot, 'Daily movement');
+
+  const renamed = await request(
+    memberAuth,
+    tenant._id,
+    `/habits/${firstHabit.id}`,
+    {
+      method: 'PATCH',
+      body: { name: 'Stretch', version: 3 },
+    },
+  );
+  assert.equal(renamed.status, 200);
+  const renamedData = await renamed.json();
+  assert.equal(renamedData.version, 4);
+  assert.equal(
+    renamedData.habits.find((habit) => habit.id === firstHabit.id).name,
+    'Stretch',
+  );
+
+  const archived = await request(
+    memberAuth,
+    tenant._id,
+    `/habits/${firstHabit.id}`,
+    {
+      method: 'PATCH',
+      body: { status: 'archived', version: 4 },
+    },
+  );
+  assert.equal(archived.status, 200);
+  const archivedData = await archived.json();
+  assert.equal(archivedData.version, 5);
+  assert.equal(
+    archivedData.habits.find((habit) => habit.id === firstHabit.id).status,
+    'archived',
+  );
+
+  const history = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-09',
+  );
+  assert.equal(history.status, 200);
+  const historicalEntry = await history.json();
+  assert.deepEqual(historicalEntry.habitResponses, [
+    {
+      habitId: firstHabit.id,
+      labelSnapshot: 'Daily movement',
+      value: 'yes',
+    },
+  ]);
+});

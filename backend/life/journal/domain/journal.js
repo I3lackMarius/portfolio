@@ -50,6 +50,7 @@ const WELLBEING_FIELDS = new Set([
 ]);
 const MAX_FIELD_LENGTH = 5000;
 const MAX_HABITS_PER_ENTRY = 100;
+export const MAX_ACTIVE_JOURNAL_HABITS = 20;
 const MAX_SAFE_NUMBER = Number.MAX_SAFE_INTEGER;
 
 export const assertJournalDate = (value, field = 'journalDate') => {
@@ -270,6 +271,64 @@ export const assertJournalVersion = (value, { allowCreate = false } = {}) => {
     value > MAX_SAFE_NUMBER
   ) {
     throw new TypeError('version is required.');
+  }
+  return value;
+};
+
+export const normalizeJournalHabit = (
+  input,
+  { partial = false } = {},
+) => {
+  const allowedFields = new Set([
+    'name',
+    'frequencyPerWeek',
+    'status',
+    'version',
+  ]);
+  assertAllowedKeys(input, allowedFields, 'habit');
+  const result = {};
+  if (Object.hasOwn(input, 'name')) {
+    if (
+      typeof input.name !== 'string' ||
+      input.name.trim().length === 0 ||
+      input.name.trim().length > 80 ||
+      [...input.name].some((character) => {
+        const code = character.charCodeAt(0);
+        return code < 32 || code === 127;
+      })
+    ) {
+      throw new TypeError('habit name is invalid.');
+    }
+    result.name = input.name.trim();
+  } else if (!partial) {
+    throw new TypeError('habit name is required.');
+  }
+  if (Object.hasOwn(input, 'frequencyPerWeek')) {
+    if (
+      !Number.isSafeInteger(input.frequencyPerWeek) ||
+      input.frequencyPerWeek < 1 ||
+      input.frequencyPerWeek > 7
+    ) {
+      throw new TypeError('frequencyPerWeek is invalid.');
+    }
+    result.frequencyPerWeek = input.frequencyPerWeek;
+  } else if (!partial) {
+    result.frequencyPerWeek = 7;
+  }
+  if (Object.hasOwn(input, 'status')) {
+    if (!['active', 'archived'].includes(input.status)) {
+      throw new TypeError('habit status is invalid.');
+    }
+    result.status = input.status;
+  } else if (!partial) {
+    result.status = 'active';
+  }
+  return result;
+};
+
+export const assertJournalHabitId = (value) => {
+  if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) {
+    throw new TypeError('habitId is invalid.');
   }
   return value;
 };

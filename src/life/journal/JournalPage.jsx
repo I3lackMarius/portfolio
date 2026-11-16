@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import i18next from "i18next";
 import { api, getCsrfToken } from "../../services/api.js";
-import { Button, ModuleTheme, StatusBadge, TextField, WidgetCard } from "../components/index.js";
+import {
+  Button,
+  ModuleTheme,
+  SelectField,
+  StatusBadge,
+  TextField,
+  WidgetCard,
+} from "../components/index.js";
 import { useLife } from "../LifeProvider.jsx";
 import { DEFAULT_TIME_ZONE, getDateKey } from "../overview/data/dates.js";
 import "./JournalPage.css";
@@ -80,6 +87,31 @@ const messages = {
     reflections: "Reflection",
     story: "A moment to remember",
     mood: "How are you feeling?",
+    habitsToday: "Today's habits",
+    noHabits: "Add personal habits to track them here.",
+    habitValueYes: "Done",
+    habitValueNo: "Not done",
+    habitValueSkipped: "Skipped",
+    habitValueUnset: "Not set",
+    habitsLoading: "Habits could not be loaded.",
+    habitName: "Habit name",
+    frequencyPerWeek: "Days per week",
+    addHabit: "Add habit",
+    addHabitTitle: "Manage habits",
+    activeHabits: "Active habits",
+    archivedHabits: "Archived habits",
+    archiveHabit: "Archive",
+    restoreHabit: "Restore",
+    editHabit: "Edit",
+    saveHabit: "Save",
+    cancel: "Cancel",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    noArchivedHabits: "No archived habits.",
+    habitSaved: "Habit saved.",
+    habitConflict: "Habits changed in another session. Reload them and try again.",
+    habitNameConflict: "An active habit already uses this name.",
+    habitLimit: "You can have up to 20 active habits.",
     wellbeing: "Wellbeing",
     healthNotes: "Health notes",
     notes: "Additional notes",
@@ -140,6 +172,31 @@ const messages = {
     reflections: "Riflessione",
     story: "Un momento da ricordare",
     mood: "Come ti senti?",
+    habitsToday: "Abitudini di oggi",
+    noHabits: "Aggiungi abitudini personali per seguirle qui.",
+    habitValueYes: "Fatto",
+    habitValueNo: "Non fatto",
+    habitValueSkipped: "Saltato",
+    habitValueUnset: "Non impostato",
+    habitsLoading: "Impossibile caricare le abitudini.",
+    habitName: "Nome abitudine",
+    frequencyPerWeek: "Giorni a settimana",
+    addHabit: "Aggiungi abitudine",
+    addHabitTitle: "Gestisci abitudini",
+    activeHabits: "Abitudini attive",
+    archivedHabits: "Abitudini archiviate",
+    archiveHabit: "Archivia",
+    restoreHabit: "Ripristina",
+    editHabit: "Modifica",
+    saveHabit: "Salva",
+    cancel: "Annulla",
+    moveUp: "Sposta su",
+    moveDown: "Sposta giù",
+    noArchivedHabits: "Nessuna abitudine archiviata.",
+    habitSaved: "Abitudine salvata.",
+    habitConflict: "Le abitudini sono cambiate in un'altra sessione. Ricaricale e riprova.",
+    habitNameConflict: "Un'abitudine attiva usa già questo nome.",
+    habitLimit: "Puoi avere fino a 20 abitudini attive.",
     wellbeing: "Benessere",
     healthNotes: "Note sulla salute",
     notes: "Note aggiuntive",
@@ -197,6 +254,16 @@ const getEntryError = (error, text) => {
   return text.unavailable;
 };
 
+const getHabitError = (error, text) => {
+  const code = error.response?.data?.code;
+  if (code === "JOURNAL_HABIT_NAME_CONFLICT") return text.habitNameConflict;
+  if (code === "JOURNAL_HABIT_LIMIT_REACHED") return text.habitLimit;
+  if (error.response?.status === 409) return text.habitConflict;
+  if (error.response?.status === 401) return text.sessionExpired;
+  if (error.response?.status === 400) return text.invalidInput;
+  return text.habitsLoading;
+};
+
 const formatJournalDate = (date, locale) =>
   new Intl.DateTimeFormat(locale, {
     dateStyle: "full",
@@ -250,6 +317,16 @@ export const JournalPage = () => {
   const [guidedStep, setGuidedStep] = useState(0);
   const [historyData, setHistoryData] = useState({ tenantId: "", entries: [] });
   const [calendarData, setCalendarData] = useState({ key: "", entries: [] });
+  const [habitData, setHabitData] = useState({ tenantId: "", habits: [], version: 0 });
+  const [habitLoading, setHabitLoading] = useState(false);
+  const [habitError, setHabitError] = useState("");
+  const [habitBusy, setHabitBusy] = useState(false);
+  const [habitMessage, setHabitMessage] = useState("");
+  const [habitName, setHabitName] = useState("");
+  const [habitFrequency, setHabitFrequency] = useState(7);
+  const [editingHabitId, setEditingHabitId] = useState("");
+  const [editingHabitName, setEditingHabitName] = useState("");
+  const [editingHabitFrequency, setEditingHabitFrequency] = useState(7);
   const [searchText, setSearchText] = useState("");
   const [searchResults, setSearchResults] = useState(null);
   const [searchError, setSearchError] = useState("");
@@ -287,6 +364,26 @@ export const JournalPage = () => {
   const calendarEntryDates = useMemo(
     () => new Set(calendarEntries.map((entry) => entry.journalDate)),
     [calendarEntries],
+  );
+  const visibleHabits = useMemo(
+    () =>
+      habitData.tenantId === selectedTenantId ? habitData.habits : [],
+    [habitData, selectedTenantId],
+  );
+  const activeHabits = useMemo(
+    () => visibleHabits.filter((habit) => habit.status === "active"),
+    [visibleHabits],
+  );
+  const archivedHabits = useMemo(
+    () => visibleHabits.filter((habit) => habit.status === "archived"),
+    [visibleHabits],
+  );
+  const activeHabitIds = useMemo(
+    () => new Set(activeHabits.map((habit) => habit.id)),
+    [activeHabits],
+  );
+  const archivedResponses = currentEntry.content.habitResponses.filter(
+    (response) => !activeHabitIds.has(response.habitId),
   );
   const calendarCells = useMemo(
     () => getCalendarCells(currentMonth),
@@ -328,6 +425,8 @@ export const JournalPage = () => {
     setSearchResults(null);
     setSearchError("");
     setSearchText("");
+    setHabitError("");
+    setHabitMessage("");
     api
       .get("/life/v1/journal/settings", {
         params: { tenantId: selectedTenantId },
@@ -359,6 +458,38 @@ export const JournalPage = () => {
       controller.abort();
     };
   }, [selectedTenantId]);
+
+  useEffect(() => {
+    if (!selectedTenantId || settings.tenantId !== selectedTenantId) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setHabitLoading(true);
+    setHabitError("");
+    api
+      .get("/life/v1/journal/habits", {
+        params: { tenantId: selectedTenantId },
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        if (active) setHabitData({ tenantId: selectedTenantId, ...data });
+      })
+      .catch(() => {
+        if (active) {
+          setHabitData({ tenantId: selectedTenantId, habits: [], version: 0 });
+          setHabitError(text.habitsLoading);
+        }
+      })
+      .finally(() => {
+        if (active) setHabitLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [selectedTenantId, settings.tenantId, text]);
 
   useEffect(() => {
     if (!selectedTenantId || settings.tenantId !== selectedTenantId) {
@@ -509,6 +640,115 @@ export const JournalPage = () => {
     );
   };
 
+  const updateHabitValue = (habit, value) => {
+    const responses = [...currentEntry.content.habitResponses];
+    const existingIndex = responses.findIndex(
+      (response) => response.habitId === habit.id,
+    );
+    const response = {
+      habitId: habit.id,
+      labelSnapshot:
+        existingIndex >= 0
+          ? responses[existingIndex].labelSnapshot
+          : habit.name,
+      value,
+    };
+    if (existingIndex >= 0) responses[existingIndex] = response;
+    else responses.push(response);
+    updateContent({ habitResponses: responses });
+  };
+
+  const sendHabitMutation = async (method, path, body) => {
+    if (
+      !selectedTenantId ||
+      habitData.tenantId !== selectedTenantId ||
+      habitBusy
+    ) {
+      return false;
+    }
+    setHabitBusy(true);
+    setHabitError("");
+    setHabitMessage("");
+    try {
+      await getCsrfToken();
+      const requestConfig = { params: { tenantId: selectedTenantId } };
+      const response =
+        method === "post"
+          ? await api.post(path, body, requestConfig)
+          : method === "patch"
+            ? await api.patch(path, body, requestConfig)
+            : await api.put(path, body, requestConfig);
+      setHabitData({ tenantId: selectedTenantId, ...response.data });
+      setSettings((current) =>
+        current.tenantId === selectedTenantId
+            ? { ...current, version: response.data.version }
+            : current,
+      );
+      setHabitMessage(text.habitSaved);
+      return true;
+    } catch (error) {
+      setHabitError(getHabitError(error, text));
+      return false;
+    } finally {
+      setHabitBusy(false);
+    }
+  };
+
+  const createHabit = async (event) => {
+    event.preventDefault();
+    const saved = await sendHabitMutation("post", "/life/v1/journal/habits", {
+      name: habitName,
+      frequencyPerWeek: Number(habitFrequency),
+      version: habitData.version,
+    });
+    if (saved) {
+      setHabitName("");
+      setHabitFrequency(7);
+    }
+  };
+
+  const updateHabit = (habitId, changes) =>
+    sendHabitMutation(
+      "patch",
+      `/life/v1/journal/habits/${habitId}`,
+      { ...changes, version: habitData.version },
+    );
+
+  const moveHabit = (habitId, offset) => {
+    const currentIndex = activeHabits.findIndex(
+      (habit) => habit.id === habitId,
+    );
+    const nextIndex = currentIndex + offset;
+    if (currentIndex < 0 || nextIndex < 0 || nextIndex >= activeHabits.length) {
+      return;
+    }
+    const habitIds = activeHabits.map((habit) => habit.id);
+    [habitIds[currentIndex], habitIds[nextIndex]] = [
+      habitIds[nextIndex],
+      habitIds[currentIndex],
+    ];
+    void sendHabitMutation("put", "/life/v1/journal/habits/order", {
+      habitIds,
+      version: habitData.version,
+    });
+  };
+
+  const startHabitEdit = (habit) => {
+    setEditingHabitId(habit.id);
+    setEditingHabitName(habit.name);
+    setEditingHabitFrequency(habit.frequencyPerWeek);
+    setHabitMessage("");
+  };
+
+  const saveHabitEdit = async (event, habitId) => {
+    event.preventDefault();
+    const saved = await updateHabit(habitId, {
+      name: editingHabitName,
+      frequencyPerWeek: Number(editingHabitFrequency),
+    });
+    if (saved) setEditingHabitId("");
+  };
+
   const saveEntry = async (event) => {
     event.preventDefault();
     if (!selectedTenantId || currentEntry.loading || currentEntry.busy) return;
@@ -655,6 +895,11 @@ export const JournalPage = () => {
         { params: { tenantId: selectedTenantId } },
       );
       setSettings({ tenantId: selectedTenantId, ...data });
+      setHabitData((current) =>
+        current.tenantId === selectedTenantId
+          ? { ...current, version: data.version }
+          : current,
+      );
       setSettingsMessage(text.settingsSaved);
     } catch (error) {
       setSettingsMessage(getEntryError(error, text));
@@ -872,6 +1117,89 @@ export const JournalPage = () => {
                 )}
 
                 <section className="journal-form-section">
+                  <h2>{text.habitsToday}</h2>
+                  {habitLoading ? (
+                    <p className="life-notice" role="status">{text.loading}</p>
+                  ) : habitError ? (
+                    <p className="life-inline-error" role="alert">
+                      {habitError}
+                    </p>
+                  ) : (
+                    <>
+                      {activeHabits.length === 0 &&
+                      archivedResponses.length === 0 ? (
+                        <p className="journal-empty-state">{text.noHabits}</p>
+                      ) : (
+                        <div className="journal-habit-checklist">
+                          {activeHabits.map((habit) => {
+                            const response =
+                              currentEntry.content.habitResponses.find(
+                                (item) => item.habitId === habit.id,
+                              );
+                            const selectedValue = response?.value ?? "unset";
+                            return (
+                              <div
+                                className="journal-habit-checklist__row"
+                                key={habit.id}
+                              >
+                                <div className="journal-habit-checklist__label">
+                                  <strong>
+                                    {response?.labelSnapshot ?? habit.name}
+                                  </strong>
+                                  <small>
+                                    {habit.frequencyPerWeek} / 7
+                                  </small>
+                                </div>
+                                <div
+                                  aria-label={habit.name}
+                                  className="journal-habit-checklist__values"
+                                  role="group"
+                                >
+                                  {[
+                                    ["yes", text.habitValueYes],
+                                    ["no", text.habitValueNo],
+                                    ["skipped", text.habitValueSkipped],
+                                    ["unset", text.habitValueUnset],
+                                  ].map(([value, label]) => (
+                                    <button
+                                      aria-pressed={selectedValue === value}
+                                      className={
+                                        selectedValue === value
+                                          ? "journal-habit-value journal-habit-value--selected"
+                                          : "journal-habit-value"
+                                      }
+                                      key={value}
+                                      onClick={() =>
+                                        updateHabitValue(habit, value)
+                                      }
+                                      type="button"
+                                    >
+                                      {label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                          {archivedResponses.map((response) => (
+                            <div
+                              className="journal-habit-checklist__row journal-habit-checklist__row--archived"
+                              key={response.habitId}
+                            >
+                              <strong>{response.labelSnapshot}</strong>
+                              <StatusBadge status="neutral">
+                                {text[`habitValue${response.value[0].toUpperCase()}${response.value.slice(1)}`] ??
+                                  response.value}
+                              </StatusBadge>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+
+                <section className="journal-form-section">
                   <h2>{text.mood}</h2>
                   <div className="journal-mood-list">
                     {MOODS.map((mood) => {
@@ -1016,6 +1344,182 @@ export const JournalPage = () => {
         </main>
 
         <aside className="journal-sidebar">
+          <WidgetCard module="journal" title={text.addHabitTitle}>
+            <form className="journal-habit-create" onSubmit={createHabit}>
+              <TextField
+                label={text.habitName}
+                maxLength={80}
+                onChange={(event) => setHabitName(event.target.value)}
+                required
+                value={habitName}
+              />
+              <SelectField
+                label={text.frequencyPerWeek}
+                onChange={(event) =>
+                  setHabitFrequency(Number(event.target.value))
+                }
+                options={Array.from({ length: 7 }, (_, index) => ({
+                  value: String(index + 1),
+                  label: String(index + 1),
+                }))}
+                value={String(habitFrequency)}
+              />
+              <Button
+                disabled={
+                  habitBusy ||
+                  habitLoading ||
+                  habitData.tenantId !== selectedTenantId
+                }
+                type="submit"
+                variant="secondary"
+              >
+                {text.addHabit}
+              </Button>
+            </form>
+
+            {habitError && (
+              <p className="life-inline-error" role="alert">
+                {habitError}
+              </p>
+            )}
+            {habitMessage && (
+              <p className="journal-success" role="status">
+                {habitMessage}
+              </p>
+            )}
+
+            <section className="journal-habit-management">
+              <h3>{text.activeHabits}</h3>
+              {activeHabits.length === 0 ? (
+                <p className="journal-empty-state">{text.noHabits}</p>
+              ) : (
+                <ul className="journal-habit-list">
+                  {activeHabits.map((habit, index) => (
+                    <li key={habit.id}>
+                      {editingHabitId === habit.id ? (
+                        <form
+                          className="journal-habit-edit"
+                          onSubmit={(event) =>
+                            void saveHabitEdit(event, habit.id)
+                          }
+                        >
+                          <TextField
+                            label={text.habitName}
+                            maxLength={80}
+                            onChange={(event) =>
+                              setEditingHabitName(event.target.value)
+                            }
+                            required
+                            value={editingHabitName}
+                          />
+                          <SelectField
+                            label={text.frequencyPerWeek}
+                            onChange={(event) =>
+                              setEditingHabitFrequency(
+                                Number(event.target.value),
+                              )
+                            }
+                            options={Array.from({ length: 7 }, (_, day) => ({
+                              value: String(day + 1),
+                              label: String(day + 1),
+                            }))}
+                            value={String(editingHabitFrequency)}
+                          />
+                          <div className="journal-habit-list__actions">
+                            <Button disabled={habitBusy} type="submit">
+                              {text.saveHabit}
+                            </Button>
+                            <Button
+                              disabled={habitBusy}
+                              onClick={() => setEditingHabitId("")}
+                              variant="secondary"
+                            >
+                              {text.cancel}
+                            </Button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="journal-habit-list__details">
+                            <strong>{habit.name}</strong>
+                            <small>
+                              {habit.frequencyPerWeek} / 7
+                            </small>
+                          </div>
+                          <div className="journal-habit-list__actions">
+                            <Button
+                              aria-label={`${text.moveUp}: ${habit.name}`}
+                              disabled={habitBusy || index === 0}
+                              onClick={() => moveHabit(habit.id, -1)}
+                              variant="ghost"
+                            >
+                              ↑
+                            </Button>
+                            <Button
+                              aria-label={`${text.moveDown}: ${habit.name}`}
+                              disabled={
+                                habitBusy || index === activeHabits.length - 1
+                              }
+                              onClick={() => moveHabit(habit.id, 1)}
+                              variant="ghost"
+                            >
+                              ↓
+                            </Button>
+                            <Button
+                              disabled={habitBusy}
+                              onClick={() => startHabitEdit(habit)}
+                              variant="ghost"
+                            >
+                              {text.editHabit}
+                            </Button>
+                            <Button
+                              disabled={habitBusy}
+                              onClick={() =>
+                                void updateHabit(habit.id, {
+                                  status: "archived",
+                                })
+                              }
+                              variant="ghost"
+                            >
+                              {text.archiveHabit}
+                            </Button>
+                          </div>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="journal-habit-management">
+              <h3>{text.archivedHabits}</h3>
+              {archivedHabits.length === 0 ? (
+                <p className="journal-empty-state">{text.noArchivedHabits}</p>
+              ) : (
+                <ul className="journal-habit-list">
+                  {archivedHabits.map((habit) => (
+                    <li key={habit.id}>
+                      <div className="journal-habit-list__details">
+                        <strong>{habit.name}</strong>
+                        <StatusBadge status="neutral">{text.archivedHabits}</StatusBadge>
+                      </div>
+                      <Button
+                        disabled={habitBusy}
+                        onClick={() =>
+                          void updateHabit(habit.id, { status: "active" })
+                        }
+                        variant="secondary"
+                      >
+                        {text.restoreHabit}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </WidgetCard>
+
           <WidgetCard module="journal" title={text.calendar}>
             <div className="journal-calendar">
               <div className="journal-calendar__heading">

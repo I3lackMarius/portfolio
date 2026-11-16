@@ -60,5 +60,15 @@ export const createJournalController = ({ service }) => {
     updateSettings: handle((req, context) =>
       service.updateSettings(context, req.body),
     ),
+    getHabits: handle((_req, context) => service.getHabits(context)),
+    createHabit: handle((req, context) =>
+      service.createHabit(context, req.body),
+    ),
+    updateHabit: handle((req, context) =>
+      service.updateHabit(context, req.params.habitId, req.body),
+    ),
+    reorderHabits: handle((req, context) =>
+      service.reorderHabits(context, req.body),
+    ),
   };
 };

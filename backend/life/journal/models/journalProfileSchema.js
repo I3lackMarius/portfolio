@@ -4,6 +4,21 @@ import {
   DEFAULT_JOURNAL_TIME_ZONE,
 } from '../domain/journal.js';
 
+const journalHabitSchema = new Schema(
+  {
+    name: { type: String, required: true, maxlength: 80 },
+    frequencyPerWeek: { type: Number, min: 1, max: 7, default: 7 },
+    status: {
+      type: String,
+      enum: ['active', 'archived'],
+      default: 'active',
+      required: true,
+    },
+    sortOrder: { type: Number, min: 0, default: 0, required: true },
+  },
+  { timestamps: true },
+);
+
 const journalProfileSchema = new Schema(
   {
     tenantId: {
@@ -18,6 +33,7 @@ const journalProfileSchema = new Schema(
       default: DEFAULT_JOURNAL_TIME_ZONE,
     },
     version: { type: Number, min: 1, default: 1, required: true },
+    habits: { type: [journalHabitSchema], default: [] },
   },
   { timestamps: true, versionKey: false },
 );

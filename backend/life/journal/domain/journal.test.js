@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   assertJournalDate,
+  assertJournalHabitId,
   assertJournalTimeZone,
   getJournalDate,
   getMonthDateRange,
+  normalizeJournalHabit,
   normalizeJournalEntry,
 } from './journal.js';
 
@@ -48,4 +50,21 @@ test('entry normalization rejects unknown fields and preserves partial semantics
       }),
     TypeError,
   );
+});
+
+test('habit definitions validate names, weekly cadence, and stable identifiers', () => {
+  assert.deepEqual(normalizeJournalHabit({ name: ' Walk ', frequencyPerWeek: 5 }), {
+    name: 'Walk',
+    frequencyPerWeek: 5,
+    status: 'active',
+  });
+  assert.throws(
+    () => normalizeJournalHabit({ name: '  ' }),
+    TypeError,
+  );
+  assert.throws(
+    () => normalizeJournalHabit({ name: 'Walk', frequencyPerWeek: 8 }),
+    TypeError,
+  );
+  assert.throws(() => assertJournalHabitId('not-an-id'), TypeError);
 });
