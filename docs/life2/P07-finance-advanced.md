@@ -2,24 +2,25 @@
 
 ## Decision
 
-**COMPLETATO PARZIALMENTE — P07 presenta requisiti essenziali mancanti.**
+**COMPLETATO — P07 pronta per l'accettazione del Product Owner.**
 
 P07A–P07D remain implemented on `life2/p07-finance-advanced`, based on
 P07D checkpoint `df01d20`. The acceptance pass did not rewrite the phases. It
-added a synthetic cross-module financial-invariant test, expanded browser
+added synthetic cross-module financial-invariant tests, expanded browser
 coverage, corrected four unstable Hook dependencies in `FinancePage.jsx`, and
 captured permanent P07A/P07B/P07C screenshots. P07-R1 implements deterministic
 categorization and retroactive confirmation; P07-R2 adds ownership shares,
-mortgage reconciliation and dated manual FX conversion. P07-R3 remains in
-progress for the outstanding investment requirements.
+mortgage reconciliation and dated manual FX conversion; P07-R3 completes
+investment cost basis, opening positions, contribution plans, atomic ledger
+linking and auditable corrections.
 
-The canonical Finance transaction ledger remains the source of recorded
-activity. The arithmetic and APIs listed as operational below are verified;
-however, the investment-to-ledger link used by the acceptance scenario was
-represented by a synthetic unclassified ledger transaction inserted directly
-in the test. The app does not yet provide an atomic user flow that links that
-transfer to an investment operation. This and the other essential gaps below
-prevent full Product Owner acceptance.
+The canonical Finance transaction ledger remains the sole source of recorded
+activity. The end-to-end acceptance scenario now uses the transfer API for the
+broker contribution, and verifies that the investment operation is recorded
+atomically without duplicating cash or consumption spending. All essential
+requirements in the acceptance checklist are operational and covered by
+synthetic integration/browser verification. Deferred items and technical debt
+are distinguished below.
 
 No branch was created, `main` was not changed, and no merge, push, deployment,
 or P08 work was performed.
@@ -36,7 +37,7 @@ separately.
 | Requisito | Stato implementativo | Evidenza | Test disponibile | Eventuale limitazione |
 | --- | --- | --- | --- | --- |
 | Budget, allocazioni e copia al periodo successivo | Operativo | `FinancePlanningPanel.jsx`; budget tenant-scoped | Finance integration; browser creates and copies a budget | No cross-currency budget conversion |
-| Rimborsi/reversal e trasferimenti | Operativo per gli effetti sul ledger | Reversal firmate riducono le spese; trasferimenti distinguono capitale e commissioni | `budgetPlanning.test.js`; atomic transfer integration; browser transfer/reversal | Nessun flusso separato che colleghi un rimborso alla spesa originaria |
+| Rimborsi/reversal e trasferimenti | Operativo per rimborsi totali e reversal | La reversal append-only è collegata al movimento originario e riduce i totali della relativa categoria; trasferimenti distinguono capitale e commissioni | `budgetPlanning.test.js`; ledger reversal e atomic transfer integration; browser reversal | I rimborsi parziali non hanno un flusso distinto; non sono richiesti dalla specifica P07 verificata |
 | Ricorrenze e collegamento a movimento esistente | Operativo | Occorrenze previsionali si registrano collegandole a un movimento già registrato | Finance integration; browser links a synthetic movement | Non genera automaticamente un movimento ledger |
 | Obiettivi e contributi virtuali | Operativo | Contributi non modificano liquidità o ledger | Finance integration; browser records a contribution | Nessun movimento reale viene creato per scelta di dominio |
 | Cash flow | Operativo | Entrate, consumi, trasferimenti, commissioni e forecast hanno totali distinti per valuta | Domain/integration tests; analytics API and browser | Nessuna conversione valutaria |
@@ -51,22 +52,22 @@ separately.
 | Mutui e capitale residuo | Operativo (P07-R2) | Condizioni facoltative mantengono compatibilità con i record precedenti; capitale residuo aggiornato dalle rate collegate | Finance integration verifica saldo prima/dopo e storico | Piano indicativo; non sostituisce il piano del creditore |
 | Rata collegata al ledger, ripartizione capitale/interessi/commissioni e piano indicativo | Operativo (P07-R2) | Una rata collega un’uscita booked esistente; importo ledger invariato, capitale riduce il debito, interessi/commissioni restano spesa | Integration verifica atomicità, idempotenza, retry, owner/member, audit e date; browser collega un movimento | La rata non viene generata automaticamente; l’utente deve registrare prima il movimento |
 | Tassi di cambio manuali e conversioni datate | Operativo (P07-R2) | FX tenant-scoped e idempotente; conversione usa ultimo tasso diretto/inverso applicabile alla data | Integration verifica tasso storico, conversione e valuta mancante; browser crea un tasso sintetico | Nessuna triangolazione tra valute; i tassi sono manuali |
-| Patrimonio netto senza doppio conteggio | Operativo per conti, immobili, passività e mutui; collegamento investimenti-ledger ancora da completare in P07-R3 | Quota posseduta, liquidità, attività, passività e liquidità/titoli d’investimento sono componenti distinte | Test d’invariante e integrazione net-worth; R2 verifica il saldo mutuo aggiornato senza alterare importo ledger | Il flusso atomico verso broker è requisito P07-R3 ancora mancante |
+| Patrimonio netto senza doppio conteggio | Operativo | Quote possedute, liquidità bancaria, attività, passività e saldo/titoli del portafoglio sono conteggiati una sola volta | Test d’invariante sintetico e integrazione net-worth; il conto broker mappato è escluso dalla liquidità bancaria ordinaria | Le valutazioni e i cambi sono manuali |
 
 ### P07C — investments
 
 | Requisito | Stato implementativo | Evidenza | Test disponibile | Eventuale limitazione |
 | --- | --- | --- | --- | --- |
 | Portafogli, strumenti, acquisti/vendite, quote frazionarie | Operativo | Quantità a scala `10^8`; timeline rifiuta cassa negativa e vendite scoperte | Domain/integration; browser trade and valuation | Nessun collegamento a broker esterni |
-| Costo medio | **Assente — essenziale** | Lo snapshot contiene quantità e cassa, non costo medio per posizione | Nessun test di costo medio | Non si può verificare profitto/perdita per posizione |
+| Costo medio | Operativo (P07-R3) | Il costo delle posizioni usa minor units; acquisti includono commissioni, le vendite rilasciano il costo medio e calcolano il P/L realizzato | Domain e Finance integration; UI Investments | Rendimenti XIRR/TWR opzionali se i dati non bastano; nessun tax-lot accounting |
 | Commissioni, dividendi, versamenti e prelievi | Operativo | Tipi operazione distinti; cassa e contributi calcolati in minor units | Domain/integration; browser contribution/trade | — |
-| Posizioni iniziali | **Assente — essenziale come operazione esplicita** | Non esiste un tipo di operazione di apertura/posizione iniziale | Nessun test | L’acquisto può rappresentare le quote, ma non conserva la natura di saldo iniziale |
+| Posizioni iniziali | Operativo (P07-R3) | Operazione append-only esplicita con quantità e costo base, senza modificare la cassa | Domain e Finance integration; UI Investments | Il costo base è fornito dall’utente |
 | Valutazioni | Operativo | Valutazioni datate e stato stale se precedono l’ultimo trade | Finance integration; browser; screenshot P07C | Prezzi inseriti manualmente |
-| Performance | Parziale | Valore corrente e P/L aggregato rispetto ai contributi netti; nessun costo medio o rendimento per posizione | Integration e net-worth | XIRR e TWR sono opzionali quando mancano dati; costo basis e performance realizzata restano mancanti |
-| PAC e contributi previsti/effettivi | **Assente — essenziale** | Non esiste un piano di contribuzione periodico né confronto pianificato/effettivo | Nessun test | Nessuna previsione di PAC |
-| Collegamento al ledger e operazioni composte atomiche | **Assente — essenziale** | Operazioni investimento e movimenti ledger sono risorse separate | Il test P07 usa un movimento sintetico inserito direttamente, non un flusso UI/API di collegamento | Non è garantita una singola operazione atomica tra trasferimento e investimento; rischio di duplicazione se i due flussi vengono registrati separatamente |
-| Correzioni auditabili e idempotenza | Parziale / Operativo | Scrittura append-only, audit e idempotency key sulle operazioni | Finance integration copre audit/idempotenza | Non è esposta una procedura di correzione/reversal dell’operazione d’investimento |
-| Integrazione nel patrimonio | Operativo | Liquidità portafoglio e strumenti valutati sono esposti separatamente | Finance integration; browser net-worth | Dipende da un trasferimento ledger rappresentato correttamente |
+| Performance | Operativo per le metriche supportate | Valore corrente, costo base, P/L realizzato e non realizzato distinti | Domain/Finance integration; net-worth e browser | XIRR/TWR restano opzionali se i dati non bastano |
+| PAC e contributi previsti/effettivi | Operativo (P07-R3) | Piano periodico tenant-scoped; previsioni separate dalle contribuzioni effettive registrate | Finance integration; UI Investments e browser E2E | Il piano è una previsione e non crea movimenti ledger |
+| Collegamento al ledger e operazioni composte atomiche | Operativo (P07-R3) | Trasferimenti verso/da conto broker e operazioni investimento si aggiornano nella stessa transazione; movimenti booked esistenti sono collegabili senza duplicarli | Finance integration copre trasferimenti, collegamento, reversal, idempotenza e rollback; browser E2E | Il movimento deve rispettare conto, valuta, data e importo richiesti |
+| Correzioni auditabili e idempotenza | Operativo (P07-R3) | Correzioni append-only con storno/sostituzione auditabili; idempotenza sulle scritture | Finance integration e audit assertions; UI Investments | Le operazioni collegate a trasferimenti non si correggono dal flusso generico |
+| Integrazione nel patrimonio | Operativo, senza doppio conteggio | Liquidità portafoglio e strumenti valutati sono esposti separatamente; il conto broker mappato non viene contato di nuovo come liquidità bancaria | Finance integration; scenario d’invariante e browser Net worth | — |
 
 ### P07D — financial intelligence
 
@@ -79,28 +80,30 @@ separately.
 | Report mensili/annuali, patrimonio e investimenti | Operativo | Report basati sulle API esistenti | Analytics integration; browser monthly report | Serie storiche patrimoniali non inferite |
 | Export CSV protetto | Operativo | Neutralizzazione dei prefissi formula e risposta `no-store` | Integration verifica contenuto CSV | — |
 | Coerenza con Overview | Operativo per i dati correnti condivisi | Overview legge saldo e movimenti Finance live | Browser E2E | — |
-| Autonomia finanziaria | Non disponibile correttamente; incompleta | Il KPI espone `unavailable` finché non sono configurate categorie di spesa essenziali | Analytics integration verifica lo stato non disponibile | Nessun valore stimato o inventato; configurazione categorie ancora assente |
+| Autonomia finanziaria (runway) | Rinviata, non essenziale per l’accettazione P07 definita in questa verifica | Il KPI dichiara `unavailable` finché non esiste una configurazione esplicita delle categorie essenziali | Analytics integration verifica che non venga inventato un valore | Manca una configurazione utente delle spese essenziali; nessuna stima o categoria viene inferita |
 
 ## Invarianti finanziari verificati
 
 Il test sintetico d’integrazione in
 `backend/life/finance/finance.integration.test.js` verifica i valori seguenti
-in minor units EUR, senza database o conti bancari reali:
+in minor units EUR, attraverso le API, senza conti bancari o dati di produzione:
 
 1. Apertura conti: `2.000 + 500 = 2.500`.
 2. Entrate `+2.000`, spese `−700`, trasferimento interno `200` a saldo zero:
    liquidità `3.800`; budget `900 − 700 = 200`; patrimonio iniziale
    `3.800 + 100.000 − 60.000 = 43.800`.
-3. Uscita verso broker `−1.000`, acquisto di 10 quote a `100`, valutazione a
-   `110`: liquidità bancaria `2.800`, strumenti `1.100`, patrimonio `43.900`,
-   profitto non realizzato `100`.
+3. Trasferimento API di `1.000` verso il conto broker mappato, acquisto di 10
+   quote a `100`, valutazione a `110`: liquidità bancaria `2.800`, liquidità
+   broker `0`, strumenti `1.100`, patrimonio `43.900`, profitto non realizzato
+   `100`. Il trasferimento non diventa spesa e il ledger contiene le due gambe
+   del trasferimento una sola volta.
 4. Consumo `700`; avanzo operativo `2.000 − 700 = 1.300`; variazione
    complessiva della liquidità dall’apertura `2.800 − 2.500 = +300`.
 
-Forecast e scenari non cambiano il ledger. Il caso d’integrazione non prova
-però un collegamento end-to-end del trasferimento broker: la gamba di uscita
-viene inserita direttamente nel ledger sintetico, perché l’app non offre
-ancora il collegamento investimento-ledger richiesto.
+Forecast e scenari non cambiano il ledger. Le asserzioni controllano anche
+spese di consumo `700`, avanzo operativo `1.300` e nessun doppio conteggio tra
+conto broker, cassa del portafoglio e titoli. Le mutazioni composte sono
+transazionali e idempotenti.
 
 ## Sicurezza e integrità dati
 
@@ -127,23 +130,28 @@ state aggiunte eccezioni ESLint.
 
 | Verifica | Risultato |
 | --- | --- |
-| Branch/checkpoint | `life2/p07-finance-advanced`, base `df01d20` |
-| Suite completa Node 26.13.1 dopo P07-R2 | **249 passati, 0 falliti, 0 saltati** |
-| Browser E2E sintetico dopo P07-R2 | **24 checkpoint passati**, incluso il flusso mutuo/FX |
+| Branch/checkpoint | `life2/p07-finance-advanced`, base `df01d20`; QA `2b97071`; R1 `3f7fe51`; R2 `bc2eb2f`; R3 `24df7d7` |
+| Suite completa Node 26.13.1 dopo P07-R3 | Baseline 241 preservata; **251 passati, 0 falliti, 0 saltati** |
+| Browser E2E sintetico dopo P07-R3 | **24 checkpoint passati**, inclusi PAC, trasferimenti broker, correzione investimento, mutuo e FX |
 | Matrice responsive della shell | 20 misure (10 viewport × 2 temi) |
 | Matrice sezioni Planning / Net worth / Investments / Analysis | **80 misure** (4 × 10 viewport × 2 temi), overflow orizzontale: **0** |
 | P07-R1 — matrice regole di categorizzazione | **20 misure aggiuntive** (10 viewport × 2 temi), overflow orizzontale: **0** |
 | Errori JS browser | 0 page errors; 0 richieste fallite non cancellate; 0 HTTP inattesi. I 6 errori console sono 401 attesi dai probe anonimi |
-| Build produzione | Build isolata della baseline P07D già superata; nuova build con R2/R3 da ripetere prima dell’accettazione finale |
-| ESLint | Passati test e harness modificati; `FinancePage.jsx` invariato a 53 errori PropTypes, warning Hook 0 (baseline 4) |
+| Build produzione | Configurazione reale `vite.config.js`, envDir vuota, 1096 moduli compilati; dettagli e dimensioni sotto |
+| ESLint | I file mirati modificati passano; restano i 53 errori PropTypes preesistenti in `FinancePage.jsx`, warning Hook 0 (baseline 4), nessuna nuova eccezione |
 | `git diff --check` | Passato |
 | Processi browser/API | Harness terminato; porte 5173 e 5001 chiuse |
 
 I 24 checkpoint E2E coprono portfolio pubblico, login, workspace Finance,
 movimenti/trasferimenti/import CSV, Planning, immobili/passività,
-rate mutuo e FX, investimenti, Analysis e report CSV, coerenza Overview, cambio workspace,
+rate mutuo e FX, trasferimenti al broker, creazione PAC, operazioni e correzioni
+d’investimento, valutazioni, Analysis e report CSV, coerenza Overview, cambio workspace,
 accesso negato senza entitlement/membership, permessi member, revoca server-side
 al logout, persistenza tema, drawer mobile e menu utente.
+
+La suite completa mantiene le regressioni di Accounts, ledger, trasferimenti,
+import CSV/XLSX, banking sintetico/offline, Overview e autorizzazione tenant.
+Non sono state eseguite richieste bancarie live.
 
 La matrice usa i viewport
 `320×568, 390×844, 430×932, 768×1024, 820×1180, 1024×768, 1280×720,
@@ -155,15 +163,20 @@ completo, inclusi dimensioni shell/sidebar/contenuto e modalità navigazione,
 Il drawer mobile, il menu utente desktop e il ridimensionamento dinamico sono
 stati verificati.
 
-La build ha caricato `vite.config.js` effettivo (Vite 4.5.9 e plugin React),
-impostando solo `envDir` e `outDir` temporanei. Non ha usato `configFile:false`
-né letto `.env`. Risultati: JavaScript minificato **1.538.284 byte**
-(439,50 kB gzip), CSS **86.596 byte** (15,63 kB gzip); tutti gli asset emessi
-ammontano a **21.205.691 byte**, inclusi media portfolio legacy. La route e i
-componenti Design Lab, Overview Preview e i relativi fixture, i fixture
-banking sintetici e le stringhe dei test finanziari sintetici non compaiono
-nel JavaScript di produzione. I selettori CSS globali `.life-design-lab`
-restano nel CSS condiviso. Restano warning tecnici noti: dati Browserslist
+La build ha caricato `vite.config.js` effettivo (Vite 4.5.9, plugin React,
+alias, define e opzioni repository), impostando solo `envDir` vuota e `outDir`
+temporanea. Non ha usato `configFile:false` né letto `.env`. Sono stati
+compilati 1096 moduli: JavaScript minificato **1.570.955 byte**
+(446.685 byte gzip), CSS **86.723 byte** (15.646 byte gzip); tutti gli asset
+emessi ammontano a **21.238.489 byte**, inclusi media portfolio legacy.
+L’analisi dei componenti e delle route nei bundle conferma l’esclusione di
+Design Lab, Overview Preview, Banking mock e fixture di test; non risultano
+valori finanziari sintetici nei bundle. Restano nel CSS condiviso i selettori
+globali `.life-design-lab`; la sottostringa `overview-preview` compare solo
+nelle classi `.life-overview-preview-note` dei widget generici. La route
+`path:"overview-preview"`, il componente e il relativo fallback non sono nel
+bundle. Altre stringhe `preview` appartengono ai medesimi widget generici.
+Warning tecnici: dati Browserslist
 obsoleti, `eval` in `three-stdlib/libs/lottie.js` e chunk JavaScript oltre la
 soglia consultiva Vite di 500 kB.
 
@@ -296,6 +309,48 @@ Verifiche specifiche R2, tutte con dati sintetici:
   delle rate precedenti avviene in sequenza nella stessa transazione MongoDB,
   evitando operazioni parallele sul medesimo session handle.
 
+## P07-R3 — costo medio, PAC e collegamento investimenti-ledger
+
+P07-R3 completa i requisiti essenziali P07C. Quantità frazionarie sono
+rappresentate in atomi interi a scala `10^8`; importi e costi restano in minor
+units.
+
+- Il costo base di un acquisto è il lordo più le commissioni. Il costo medio
+  unitario è `round(costo base × 10^8 / quantità in atomi)`. Una vendita
+  rilascia il costo base in proporzione alla quantità venduta, arrotondato
+  all’unità monetaria più vicina (rilascia tutto il residuo sull’ultima
+  quota); il P/L realizzato è `ricavo netto − costo base rilasciato`.
+- Una posizione iniziale è un’operazione append-only esplicita, con quantità e
+  costo base dichiarati, e non crea una falsa entrata o modifica la cassa.
+- Il PAC conserva piano, stato e importo mensile. Importi previsti e
+  contribuzioni registrate sono distinti; la pianificazione non crea
+  transazioni né modifica il ledger.
+- Un trasferimento da/verso il conto broker mappato aggiorna le due gambe
+  ledger e l’operazione investimento nella stessa transazione MongoDB.
+  Movimenti booked preesistenti compatibili possono essere collegati
+  all’operazione senza inserirli una seconda volta. Verifiche di conto,
+  importo, valuta, data e stato sono tenant-scoped.
+- Le correzioni append-only registrano storno e sostituzione con audit e
+  idempotenza. I trasferimenti collegati non possono essere corretti dal flusso
+  generico; si utilizza il reversal del trasferimento, anch’esso atomico.
+- La liquidità del conto broker è esclusa dalla liquidità bancaria ordinaria
+  nel net worth; la cassa e i titoli sono inclusi una sola volta dal riepilogo
+  del portafoglio.
+
+Verifiche R3 con dati sintetici:
+
+- Finance integration verifica costo medio, posizione iniziale, piano PAC e
+  contributi effettivi, correzioni auditabili, idempotenza, collegamento di
+  movimenti già registrati senza duplicati, trasferimenti/reversal atomici e
+  patrimonio senza doppio conteggio.
+- Browser E2E percorre i flussi visibili dell’Investments panel: trasferimento
+  al broker, creazione PAC, operazione di acquisto, correzione e valutazione.
+  Posizione iniziale e collegamento di movimenti preesistenti sono coperti
+  dall’integration API; l’interfaccia espone i relativi controlli.
+- Lo scenario d’invariante API verifica il trasferimento di EUR 1.000 verso il
+  broker, l’acquisto di 10 quote a EUR 100, la valutazione a EUR 110 e i totali
+  attesi descritti sopra.
+
 Sono mantenuti i sei screenshot P07D già committati:
 
 - [Desktop 1920×1080, Light](./screenshots/p07d-finance-analysis-1920-light.png)
@@ -326,17 +381,25 @@ Checkpoint intermedi invariati:
 - P07B: `042f431`
 - P07C: `3237806`
 - P07D: `df01d20`
+- P07 acceptance QA: `2b97071`
 - P07-R1: `3f7fe51`
-- P07-R2: implementato e verificato; commit locale prima di iniziare P07-R3
+- P07-R2: `bc2eb2f`
+- P07-R3: `24df7d7`
 
-Le limitazioni funzionali essenziali non implementate (costo medio,
-posizioni iniziali, PAC, link atomico investimenti-ledger e correzioni
-investimento) sono elencate nella matrice e devono essere completate prima di
-dichiarare P07 pronta all’accettazione. XIRR/TWR sono
-opzionali quando i dati non bastano; prezzi automatici, integrazione broker,
-serie storiche patrimoniali non disponibili, grafici di trend, localizzazione
-italiana di Analysis, selettori UI per periodi custom e i 53 PropTypes sono
-limiti opzionali o debito tecnico, non sostituti delle lacune essenziali.
+Non restano requisiti essenziali dell’accettazione P07 senza implementazione.
+Sono rinviati come opzionali o limitazioni note: XIRR/TWR quando i dati sono
+insufficienti, valutazioni e tassi inseriti manualmente, nessuna integrazione
+con broker esterni o triangolazione FX, serie storiche patrimoniali non
+disponibili, grafici di trend, localizzazione italiana di Analysis, selettori
+UI per periodi custom e configurazione del runway tramite categorie di spesa
+essenziali. Il runway resta correttamente `unavailable`, senza stime
+finanziarie inventate. I 53 errori PropTypes preesistenti sono debito tecnico.
+La validazione bancaria live è un gate separato e non è stata eseguita.
+
+Il branch resta `life2/p07-finance-advanced`. Nessun nuovo branch, modifica a
+`main`, merge, push, deployment o lavoro P08 è stato effettuato. Il report è
+pronto per l’approvazione del Product Owner; P07 non viene integrata né si
+procede a P08 senza tale approvazione.
 
 ## Procedura browser sintetica per Product Owner
 
@@ -360,7 +423,7 @@ Per ripetere l’intera suite browser, usare lo stesso Node 26.13.1:
 ```powershell
 $node = "$env:TEMP\life2-node-v26.13.1\node-v26.13.1-win-x64\node.exe"
 $env:P05B_TEST_PASSWORD = 'Synthetic-P07-Test-Only-2026!'
-$env:P05B_PLAYWRIGHT_CORE_DIR = "$env:TEMP\life2-p06c-playwright"
+$env:P05B_PLAYWRIGHT_CORE_DIR = "$env:TEMP\life2-p07-playwright"
 $env:P05B_CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 $env:P05B_SCREENSHOT_DIR = (Join-Path (Get-Location) 'docs\life2\screenshots')
 $env:NODE_ENV = 'test'
