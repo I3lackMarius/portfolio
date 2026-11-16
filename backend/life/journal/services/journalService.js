@@ -5,10 +5,13 @@ import {
   assertJournalMonth,
   assertJournalTimeZone,
   assertJournalVersion,
+  DEFAULT_WELLBEING_TARGETS,
   getMonthDateRange,
+  getJournalDate,
   MAX_ACTIVE_JOURNAL_HABITS,
   normalizeJournalHabit,
   normalizeJournalEntry,
+  normalizeJournalTargets,
 } from '../domain/journal.js';
 import {
   journalError,
@@ -56,6 +59,24 @@ const entrySummary = (entry) => ({
   createdAt: entry.createdAt,
   updatedAt: entry.updatedAt,
 });
+
+const dateOffset = (date, offset) => {
+  const value = new Date(`${date}T12:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + offset);
+  return value.toISOString().slice(0, 10);
+};
+
+const daysBetween = (from, to) =>
+  Math.round(
+    (Date.parse(`${to}T00:00:00.000Z`) -
+      Date.parse(`${from}T00:00:00.000Z`)) /
+      86_400_000,
+  ) + 1;
+
+const roundMetric = (value) => Math.round(value * 100) / 100;
+
+const toPlainObject = (value) =>
+  typeof value?.toObject === 'function' ? value.toObject() : value;
 
 const habitResponse = (habit) => ({
   id: String(habit._id),
@@ -338,6 +359,10 @@ export const createJournalService = ({
     const profile = await repository.findProfile(identity);
     return {
       timezone: profile?.timezone ?? DEFAULT_JOURNAL_TIME_ZONE,
+      targets:
+        toPlainObject(profile?.wellbeingTargets) ?? {
+          ...DEFAULT_WELLBEING_TARGETS,
+        },
       version: profile?.version ?? 0,
     };
   },
@@ -348,22 +373,42 @@ export const createJournalService = ({
       !body ||
       typeof body !== 'object' ||
       Array.isArray(body) ||
-      Object.keys(body).some((key) => !['timezone', 'version'].includes(key))
+      Object.keys(body).some(
+        (key) => !['timezone', 'targets', 'version'].includes(key),
+      ) ||
+      (!Object.hasOwn(body, 'timezone') && !Object.hasOwn(body, 'targets'))
     ) {
       throw journalError(400, 'JOURNAL_VALIDATION_FAILED');
     }
-    const timezone = assertJournalTimeZone(body.timezone);
     const version = assertJournalVersion(body.version, { allowCreate: true });
     const profile = await repository.findProfile(identity);
+    const timezone = Object.hasOwn(body, 'timezone')
+      ? assertJournalTimeZone(body.timezone)
+      : profile?.timezone ?? DEFAULT_JOURNAL_TIME_ZONE;
+    const currentTargets =
+      toPlainObject(profile?.wellbeingTargets) ?? {
+        ...DEFAULT_WELLBEING_TARGETS,
+      };
+    const targets = Object.hasOwn(body, 'targets')
+      ? {
+          ...currentTargets,
+          ...normalizeJournalTargets(body.targets, { partial: true }),
+        }
+      : currentTargets;
     if (!profile) {
       if (version !== 0) throw journalError(409, 'JOURNAL_VERSION_CONFLICT');
       try {
         const created = await repository.createProfile({
           ...identity,
           timezone,
+          wellbeingTargets: targets,
           version: 1,
         });
-        return { timezone: created.timezone, version: created.version };
+        return {
+          timezone: created.timezone,
+          targets: toPlainObject(created.wellbeingTargets),
+          version: created.version,
+        };
       } catch (error) {
         if (isDuplicateKey(error)) {
           throw journalError(409, 'JOURNAL_VERSION_CONFLICT');
@@ -377,10 +422,150 @@ export const createJournalService = ({
     const updated = await repository.updateProfileIfVersion({
       ...identity,
       version,
-      changes: { timezone },
+      changes: {
+        ...(Object.hasOwn(body, 'timezone') ? { timezone } : {}),
+        ...(Object.hasOwn(body, 'targets')
+          ? { wellbeingTargets: targets }
+          : {}),
+      },
     });
     if (!updated) throw journalError(409, 'JOURNAL_VERSION_CONFLICT');
-    return { timezone: updated.timezone, version: updated.version };
+    return {
+      timezone: updated.timezone,
+      targets: toPlainObject(updated.wellbeingTargets),
+      version: updated.version,
+    };
+  },
+
+  getStatistics: async (context, query) => {
+    const identity = scopedIdentity(context);
+    const profile = await repository.findProfile(identity);
+    const timezone = profile?.timezone ?? DEFAULT_JOURNAL_TIME_ZONE;
+    const today = getJournalDate(new Date(), timezone);
+    const to = query.to ? assertJournalDate(query.to, 'to') : today;
+    const from = query.from
+      ? assertJournalDate(query.from, 'from')
+      : dateOffset(to, -29);
+    const periodDays = daysBetween(from, to);
+    if (from > to || periodDays > 366) {
+      throw journalError(400, 'JOURNAL_STATISTICS_RANGE_INVALID');
+    }
+
+    const entries = await repository.entriesForPeriod({
+      ...identity,
+      from,
+      to,
+    });
+    const wellbeingFields = [
+      'sleepHours',
+      'waterLiters',
+      'steps',
+      'workoutMinutes',
+      'energy',
+    ];
+    const wellbeing = Object.fromEntries(
+      wellbeingFields.map((field) => {
+        const values = entries
+          .map((entry) => entry.wellbeing?.[field])
+          .filter((value) => typeof value === 'number' && Number.isFinite(value));
+        return [
+          field,
+          {
+            average: values.length
+              ? roundMetric(values.reduce((sum, value) => sum + value, 0) / values.length)
+              : null,
+            daysWithData: values.length,
+          },
+        ];
+      }),
+    );
+    const targets =
+      toPlainObject(profile?.wellbeingTargets) ?? {
+        ...DEFAULT_WELLBEING_TARGETS,
+      };
+    const goals = Object.fromEntries(
+      Object.entries(DEFAULT_WELLBEING_TARGETS).map(([field]) => {
+        const target = targets[field] ?? null;
+        const values = entries
+          .map((entry) => entry.wellbeing?.[field])
+          .filter((value) => typeof value === 'number' && Number.isFinite(value));
+        const daysMet =
+          target === null
+            ? null
+            : values.filter((value) => value >= target).length;
+        return [
+          field,
+          {
+            target,
+            daysWithData: values.length,
+            daysMet,
+            completionRate:
+              daysMet === null || values.length === 0
+                ? null
+                : roundMetric((daysMet / values.length) * 100),
+          },
+        ];
+      }),
+    );
+    const moods = {};
+    for (const entry of entries) {
+      for (const mood of entry.mood ?? []) {
+        moods[mood] = (moods[mood] ?? 0) + 1;
+      }
+    }
+
+    const habits = sortedHabits(profile?.habits).map((habit) => {
+      const counts = { yes: 0, no: 0, skipped: 0, unset: 0 };
+      for (const entry of entries) {
+        const response = entry.habitResponses?.find(
+          (item) => item.habitId === String(habit._id),
+        );
+        if (response && Object.hasOwn(counts, response.value)) {
+          counts[response.value] += 1;
+        }
+      }
+      const observed = counts.yes + counts.no;
+      return {
+        ...habitResponse(habit),
+        counts,
+        observedDays: observed,
+        completionRate: observed
+          ? roundMetric((counts.yes / observed) * 100)
+          : null,
+      };
+    });
+
+    return {
+      period: { from, to, days: periodDays },
+      summary: {
+        daysWithEntry: entries.length,
+        completedEntries: entries.filter(
+          (entry) => entry.status === 'completed',
+        ).length,
+        activeHabits: habits.filter((habit) => habit.status === 'active').length,
+      },
+      wellbeing,
+      targets: goals,
+      moods,
+      habits,
+      daily: entries.map((entry) => ({
+        journalDate: entry.journalDate,
+        status: entry.status,
+        mood: entry.mood ?? [],
+        wellbeing: entry.wellbeing,
+        habitValues: {
+          yes:
+            entry.habitResponses?.filter((item) => item.value === 'yes')
+              .length ?? 0,
+          no:
+            entry.habitResponses?.filter((item) => item.value === 'no')
+              .length ?? 0,
+          skipped:
+            entry.habitResponses?.filter((item) => item.value === 'skipped')
+              .length ?? 0,
+        },
+      })),
+    };
   },
 
   getHabits: async (context) => {

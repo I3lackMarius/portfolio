@@ -1,8 +1,39 @@
 import mongoose, { Schema } from 'mongoose';
 import {
   assertJournalTimeZone,
+  DEFAULT_WELLBEING_TARGETS,
   DEFAULT_JOURNAL_TIME_ZONE,
 } from '../domain/journal.js';
+
+const wellbeingTargetsSchema = new Schema(
+  {
+    sleepHours: {
+      type: Number,
+      default: DEFAULT_WELLBEING_TARGETS.sleepHours,
+      min: 0,
+      max: 24,
+    },
+    waterLiters: {
+      type: Number,
+      default: DEFAULT_WELLBEING_TARGETS.waterLiters,
+      min: 0,
+      max: 30,
+    },
+    steps: {
+      type: Number,
+      default: DEFAULT_WELLBEING_TARGETS.steps,
+      min: 0,
+      max: 300000,
+    },
+    workoutMinutes: {
+      type: Number,
+      default: DEFAULT_WELLBEING_TARGETS.workoutMinutes,
+      min: 0,
+      max: 1440,
+    },
+  },
+  { _id: false },
+);
 
 const journalHabitSchema = new Schema(
   {
@@ -34,6 +65,10 @@ const journalProfileSchema = new Schema(
     },
     version: { type: Number, min: 1, default: 1, required: true },
     habits: { type: [journalHabitSchema], default: [] },
+    wellbeingTargets: {
+      type: wellbeingTargetsSchema,
+      default: () => ({}),
+    },
   },
   { timestamps: true, versionKey: false },
 );

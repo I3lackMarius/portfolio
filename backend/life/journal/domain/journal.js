@@ -1,4 +1,10 @@
 export const DEFAULT_JOURNAL_TIME_ZONE = 'Europe/Rome';
+export const DEFAULT_WELLBEING_TARGETS = Object.freeze({
+  sleepHours: 8,
+  waterLiters: 2,
+  steps: 8000,
+  workoutMinutes: 30,
+});
 export const JOURNAL_MOOD_OPTIONS = Object.freeze([
   'neutral',
   'stressed',
@@ -48,6 +54,7 @@ const WELLBEING_FIELDS = new Set([
   'workoutMinutes',
   'energy',
 ]);
+const WELLBEING_TARGET_FIELDS = new Set(Object.keys(DEFAULT_WELLBEING_TARGETS));
 const MAX_FIELD_LENGTH = 5000;
 const MAX_HABITS_PER_ENTRY = 100;
 export const MAX_ACTIVE_JOURNAL_HABITS = 20;
@@ -273,6 +280,36 @@ export const assertJournalVersion = (value, { allowCreate = false } = {}) => {
     throw new TypeError('version is required.');
   }
   return value;
+};
+
+export const normalizeJournalTargets = (input, { partial = false } = {}) => {
+  assertAllowedKeys(input, WELLBEING_TARGET_FIELDS, 'targets');
+  const limits = {
+    sleepHours: [0, 24, false],
+    waterLiters: [0, 30, false],
+    steps: [0, 300_000, true],
+    workoutMinutes: [0, 1440, true],
+  };
+  return Object.fromEntries(
+    Object.entries(limits)
+      .filter(
+        ([field]) => !partial || Object.hasOwn(input, field),
+      )
+      .map(([field, [min, max, integer]]) => [
+        field,
+        normalizeNullableNumber(
+          Object.hasOwn(input, field)
+            ? input[field]
+            : partial
+              ? undefined
+              : DEFAULT_WELLBEING_TARGETS[field],
+          field,
+          min,
+          max,
+          integer,
+        ),
+      ]),
+  );
 };
 
 export const normalizeJournalHabit = (

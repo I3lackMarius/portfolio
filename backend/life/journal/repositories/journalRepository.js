@@ -58,6 +58,16 @@ const journalRepository = {
       .sort({ journalDate: 1 })
       .lean(),
 
+  entriesForPeriod: ({ tenantId, userId, from, to }) =>
+    JournalEntry.find({
+      tenantId,
+      userId,
+      journalDate: { $gte: from, $lte: to },
+    })
+      .select('journalDate status habitResponses wellbeing mood')
+      .sort({ journalDate: 1 })
+      .lean(),
+
   searchEntries: ({ tenantId, userId, query, from, to, limit }) => {
     const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const filter = {

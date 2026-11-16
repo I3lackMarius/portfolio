@@ -160,6 +160,12 @@ test('reading an empty journal does not create an entry or profile', async () =>
   assert.equal(settings.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await settings.json(), {
     timezone: 'Europe/Rome',
+    targets: {
+      sleepHours: 8,
+      waterLiters: 2,
+      steps: 8000,
+      workoutMinutes: 30,
+    },
     version: 0,
   });
   const missing = await request(auth, tenant._id, '/entries/2025-02-28');
@@ -342,6 +348,12 @@ test('profile timezone updates are versioned and retain a default without writes
   assert.equal(updated.status, 200);
   assert.deepEqual(await updated.json(), {
     timezone: 'America/Los_Angeles',
+    targets: {
+      sleepHours: 8,
+      waterLiters: 2,
+      steps: 8000,
+      workoutMinutes: 30,
+    },
     version: 1,
   });
 
@@ -351,6 +363,12 @@ test('profile timezone updates are versioned and retain a default without writes
   });
   assert.equal(stale.status, 409);
   assert.equal((await stale.json()).code, 'JOURNAL_VERSION_CONFLICT');
+
+  const invalidTarget = await request(auth, tenant._id, '/settings', {
+    method: 'PATCH',
+    body: { targets: { steps: 4.5 }, version: 1 },
+  });
+  assert.equal(invalidTarget.status, 400);
 });
 
 test('habits are personal, versioned, reorderable, and preserved in saved entries', async () => {
@@ -461,6 +479,14 @@ test('habits are personal, versioned, reorderable, and preserved in saved entrie
             value: 'yes',
           },
         ],
+        wellbeing: {
+          sleepHours: 7,
+          waterLiters: 2.5,
+          steps: 9000,
+          workoutMinutes: 30,
+          energy: 6,
+        },
+        mood: ['focused', 'motivated'],
       },
     },
   );
@@ -516,4 +542,62 @@ test('habits are personal, versioned, reorderable, and preserved in saved entrie
       value: 'yes',
     },
   ]);
+
+  const updatedTargets = await request(memberAuth, tenant._id, '/settings', {
+    method: 'PATCH',
+    body: {
+      version: 5,
+      targets: {
+        sleepHours: 8,
+        waterLiters: 2,
+        steps: 10000,
+        workoutMinutes: 30,
+      },
+    },
+  });
+  assert.equal(updatedTargets.status, 200);
+  const settings = await updatedTargets.json();
+  assert.equal(settings.version, 6);
+  assert.equal(settings.targets.steps, 10000);
+
+  const statistics = await request(
+    memberAuth,
+    tenant._id,
+    '/statistics?from=2025-03-01&to=2025-03-31',
+  );
+  assert.equal(statistics.status, 200);
+  const report = await statistics.json();
+  assert.deepEqual(report.period, {
+    from: '2025-03-01',
+    to: '2025-03-31',
+    days: 31,
+  });
+  assert.equal(report.summary.daysWithEntry, 1);
+  assert.equal(report.wellbeing.sleepHours.average, 7);
+  assert.equal(report.targets.waterLiters.daysMet, 1);
+  assert.equal(report.targets.steps.daysMet, 0);
+  assert.equal(report.moods.focused, 1);
+  assert.equal(
+    report.habits.find((habit) => habit.id === firstHabit.id).completionRate,
+    100,
+  );
+  assert.equal(report.daily[0].notes, undefined);
+
+  const ownerStatistics = await request(
+    ownerAuth,
+    tenant._id,
+    '/statistics?from=2025-03-01&to=2025-03-31',
+  );
+  assert.equal(ownerStatistics.status, 200);
+  assert.equal(
+    (await ownerStatistics.json()).summary.daysWithEntry,
+    0,
+  );
+
+  const longRange = await request(
+    memberAuth,
+    tenant._id,
+    '/statistics?from=2024-01-01&to=2025-03-31',
+  );
+  assert.equal(longRange.status, 400);
 });

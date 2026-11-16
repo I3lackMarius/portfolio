@@ -35,6 +35,13 @@ const EMPTY_STORY = Object.freeze({
   thoughtToKeep: "",
 });
 
+const DEFAULT_TARGETS = Object.freeze({
+  sleepHours: 8,
+  waterLiters: 2,
+  steps: 8000,
+  workoutMinutes: 30,
+});
+
 const MOODS = [
   "neutral",
   "stressed",
@@ -112,6 +119,32 @@ const messages = {
     habitConflict: "Habits changed in another session. Reload them and try again.",
     habitNameConflict: "An active habit already uses this name.",
     habitLimit: "You can have up to 20 active habits.",
+    statistics: "Wellbeing and habit statistics",
+    statisticsPeriod: "Period",
+    daysWithEntry: "Days with an entry",
+    completedEntries: "Completed days",
+    averages: "Wellbeing averages",
+    goals: "Goal progress",
+    daysMet: "Days met",
+    daysWithData: "Days tracked",
+    moods: "Mood distribution",
+    habitProgress: "Habit progress",
+    noStatistics: "No saved entries in this period.",
+    targetSleep: "Sleep goal (hours)",
+    targetWater: "Water goal (liters)",
+    targetSteps: "Steps goal",
+    targetWorkout: "Movement goal (minutes)",
+    averageSleep: "Average sleep",
+    averageWater: "Average water",
+    averageSteps: "Average steps",
+    averageWorkout: "Average movement",
+    averageEnergy: "Average energy",
+    noTarget: "No target",
+    habitDone: "Done",
+    habitNotDone: "Not done",
+    habitSkipped: "Skipped",
+    rate: "Completion",
+    targetOptional: "Leave blank to turn a target off.",
     wellbeing: "Wellbeing",
     healthNotes: "Health notes",
     notes: "Additional notes",
@@ -138,8 +171,8 @@ const messages = {
     noHistory: "No saved entries yet.",
     settings: "Journal settings",
     timezone: "Timezone (IANA)",
-    saveSettings: "Save timezone",
-    settingsSaved: "Timezone saved.",
+    saveSettings: "Save settings",
+    settingsSaved: "Settings saved.",
     versionConflict: "This entry changed in another session. Reload it before saving again.",
     invalidInput: "Check the date, timezone, and wellbeing values.",
     sessionExpired: "Your session has expired. Sign in again to continue.",
@@ -197,6 +230,32 @@ const messages = {
     habitConflict: "Le abitudini sono cambiate in un'altra sessione. Ricaricale e riprova.",
     habitNameConflict: "Un'abitudine attiva usa già questo nome.",
     habitLimit: "Puoi avere fino a 20 abitudini attive.",
+    statistics: "Statistiche di benessere e abitudini",
+    statisticsPeriod: "Periodo",
+    daysWithEntry: "Giorni con una voce",
+    completedEntries: "Giornate completate",
+    averages: "Medie del benessere",
+    goals: "Progressi degli obiettivi",
+    daysMet: "Giorni raggiunti",
+    daysWithData: "Giorni tracciati",
+    moods: "Distribuzione dell'umore",
+    habitProgress: "Progressi delle abitudini",
+    noStatistics: "Nessuna voce salvata in questo periodo.",
+    targetSleep: "Obiettivo sonno (ore)",
+    targetWater: "Obiettivo acqua (litri)",
+    targetSteps: "Obiettivo passi",
+    targetWorkout: "Obiettivo movimento (minuti)",
+    averageSleep: "Sonno medio",
+    averageWater: "Acqua media",
+    averageSteps: "Passi medi",
+    averageWorkout: "Movimento medio",
+    averageEnergy: "Energia media",
+    noTarget: "Nessun obiettivo",
+    habitDone: "Fatto",
+    habitNotDone: "Non fatto",
+    habitSkipped: "Saltato",
+    rate: "Completamento",
+    targetOptional: "Lascia vuoto per disattivare un obiettivo.",
     wellbeing: "Benessere",
     healthNotes: "Note sulla salute",
     notes: "Note aggiuntive",
@@ -223,8 +282,8 @@ const messages = {
     noHistory: "Non ci sono ancora voci salvate.",
     settings: "Impostazioni diario",
     timezone: "Fuso orario (IANA)",
-    saveSettings: "Salva fuso orario",
-    settingsSaved: "Fuso orario salvato.",
+    saveSettings: "Salva impostazioni",
+    settingsSaved: "Impostazioni salvate.",
     versionConflict: "Questa voce è cambiata in un'altra sessione. Ricaricala prima di salvare.",
     invalidInput: "Controlla data, fuso orario e valori del benessere.",
     sessionExpired: "La sessione è scaduta. Accedi di nuovo per continuare.",
@@ -294,6 +353,9 @@ export const JournalPage = () => {
     version: 0,
   });
   const [settingsTimezone, setSettingsTimezone] = useState(DEFAULT_TIME_ZONE);
+  const [settingsTargets, setSettingsTargets] = useState({
+    ...DEFAULT_TARGETS,
+  });
   const [settingsMessage, setSettingsMessage] = useState("");
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [selectedDate, setSelectedDate] = useState(
@@ -317,6 +379,8 @@ export const JournalPage = () => {
   const [guidedStep, setGuidedStep] = useState(0);
   const [historyData, setHistoryData] = useState({ tenantId: "", entries: [] });
   const [calendarData, setCalendarData] = useState({ key: "", entries: [] });
+  const [statisticsData, setStatisticsData] = useState({ key: "", data: null, error: "" });
+  const [statisticsReloadKey, setStatisticsReloadKey] = useState(0);
   const [habitData, setHabitData] = useState({ tenantId: "", habits: [], version: 0 });
   const [habitLoading, setHabitLoading] = useState(false);
   const [habitError, setHabitError] = useState("");
@@ -340,6 +404,10 @@ export const JournalPage = () => {
     settings.tenantId === selectedTenantId
       ? settingsTimezone
       : DEFAULT_TIME_ZONE;
+  const visibleSettingsTargets =
+    settings.tenantId === selectedTenantId
+      ? settingsTargets
+      : DEFAULT_TARGETS;
   const entryKey = `${selectedTenantId}:${selectedDate}`;
   const currentEntry =
     entryData.key === entryKey
@@ -394,6 +462,18 @@ export const JournalPage = () => {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${currentMonth}-15T12:00:00.000Z`));
+  const statisticsRange = useMemo(() => {
+    const dates = calendarCells.filter(Boolean);
+    return {
+      from: `${currentMonth}-01`,
+      to: dates[dates.length - 1] ?? `${currentMonth}-01`,
+    };
+  }, [calendarCells, currentMonth]);
+  const statisticsKey = `${selectedTenantId}:${currentMonth}:${statisticsReloadKey}`;
+  const currentStatistics =
+    statisticsData.key === statisticsKey
+      ? statisticsData
+      : { key: statisticsKey, data: null, error: "", loading: true };
   const weekdayLabels = useMemo(() => {
     const monday = new Date("2024-01-01T12:00:00.000Z");
     return Array.from({ length: 7 }, (_, index) => {
@@ -421,6 +501,7 @@ export const JournalPage = () => {
     let active = true;
     setSettings({ tenantId: "", timezone: DEFAULT_TIME_ZONE, version: 0 });
     setSettingsTimezone(DEFAULT_TIME_ZONE);
+    setSettingsTargets({ ...DEFAULT_TARGETS });
     setSettingsMessage("");
     setSearchResults(null);
     setSearchError("");
@@ -441,6 +522,7 @@ export const JournalPage = () => {
         };
         setSettings(nextSettings);
         setSettingsTimezone(data.timezone);
+        setSettingsTargets(data.targets);
         setSelectedDate(getDateKey(new Date(), data.timezone));
       })
       .catch(() => {
@@ -611,6 +693,53 @@ export const JournalPage = () => {
     };
   }, [calendarKey, currentMonth, selectedTenantId, settings.tenantId]);
 
+  useEffect(() => {
+    if (!selectedTenantId || settings.tenantId !== selectedTenantId) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setStatisticsData({ key: statisticsKey, data: null, error: "", loading: true });
+    api
+      .get("/life/v1/journal/statistics", {
+        params: {
+          tenantId: selectedTenantId,
+          ...statisticsRange,
+        },
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        if (active) {
+          setStatisticsData({
+            key: statisticsKey,
+            data,
+            error: "",
+            loading: false,
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setStatisticsData({
+            key: statisticsKey,
+            data: null,
+            error: text.unavailable,
+            loading: false,
+          });
+        }
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    selectedTenantId,
+    settings.tenantId,
+    statisticsKey,
+    statisticsRange,
+    text,
+  ]);
+
   const updateContent = (update) => {
     setEntryData((current) =>
       current.key === entryKey
@@ -685,6 +814,7 @@ export const JournalPage = () => {
             : current,
       );
       setHabitMessage(text.habitSaved);
+      setStatisticsReloadKey((current) => current + 1);
       return true;
     } catch (error) {
       setHabitError(getHabitError(error, text));
@@ -809,6 +939,7 @@ export const JournalPage = () => {
             }
           : current,
       );
+      setStatisticsReloadKey((current) => current + 1);
     } catch (error) {
       setEntryData((current) => ({
         ...current,
@@ -867,6 +998,7 @@ export const JournalPage = () => {
             }
           : current,
       );
+      setStatisticsReloadKey((current) => current + 1);
     } catch (error) {
       setEntryData((current) => ({
         ...current,
@@ -891,15 +1023,21 @@ export const JournalPage = () => {
       await getCsrfToken();
       const { data } = await api.patch(
         "/life/v1/journal/settings",
-        { timezone: settingsTimezone, version: settings.version },
+        {
+          timezone: settingsTimezone,
+          targets: settingsTargets,
+          version: settings.version,
+        },
         { params: { tenantId: selectedTenantId } },
       );
       setSettings({ tenantId: selectedTenantId, ...data });
+      setSettingsTargets(data.targets);
       setHabitData((current) =>
         current.tenantId === selectedTenantId
           ? { ...current, version: data.version }
           : current,
       );
+      setStatisticsReloadKey((current) => current + 1);
       setSettingsMessage(text.settingsSaved);
     } catch (error) {
       setSettingsMessage(getEntryError(error, text));
@@ -1341,6 +1479,167 @@ export const JournalPage = () => {
               </ul>
             )}
           </WidgetCard>
+
+          <WidgetCard
+            module="journal"
+            title={text.statistics}
+            description={`${text.statisticsPeriod}: ${monthLabel}`}
+          >
+            {currentStatistics.loading ? (
+              <p className="life-notice" role="status">{text.loading}</p>
+            ) : currentStatistics.error ? (
+              <p className="life-inline-error" role="alert">
+                {currentStatistics.error}
+              </p>
+            ) : !currentStatistics.data ||
+              currentStatistics.data.summary.daysWithEntry === 0 ? (
+              <p className="journal-empty-state">{text.noStatistics}</p>
+            ) : (
+              <>
+                <div className="journal-stat-summary">
+                  <div className="journal-stat-card">
+                    <span>{text.daysWithEntry}</span>
+                    <strong>
+                      {currentStatistics.data.summary.daysWithEntry}
+                    </strong>
+                  </div>
+                  <div className="journal-stat-card">
+                    <span>{text.completedEntries}</span>
+                    <strong>
+                      {currentStatistics.data.summary.completedEntries}
+                    </strong>
+                  </div>
+                </div>
+
+                <section className="journal-stat-section">
+                  <h3>{text.averages}</h3>
+                  <div className="journal-stat-grid">
+                    {[
+                      ["sleepHours", text.averageSleep, " h"],
+                      ["waterLiters", text.averageWater, " L"],
+                      ["steps", text.averageSteps, ""],
+                      ["workoutMinutes", text.averageWorkout, " min"],
+                      ["energy", text.averageEnergy, " / 10"],
+                    ].map(([field, label, unit]) => {
+                      const metric =
+                        currentStatistics.data.wellbeing[field];
+                      return (
+                        <div className="journal-stat-card" key={field}>
+                          <span>{label}</span>
+                          <strong>
+                            {metric.average === null
+                              ? "—"
+                              : `${new Intl.NumberFormat(locale, {
+                                  maximumFractionDigits: 2,
+                                }).format(metric.average)}${unit}`}
+                          </strong>
+                          <small>
+                            {metric.daysWithData} {text.daysWithData.toLowerCase()}
+                          </small>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="journal-stat-section">
+                  <h3>{text.goals}</h3>
+                  <div className="journal-goal-list">
+                    {[
+                      ["sleepHours", text.targetSleep],
+                      ["waterLiters", text.targetWater],
+                      ["steps", text.targetSteps],
+                      ["workoutMinutes", text.targetWorkout],
+                    ].map(([field, label]) => {
+                      const goal = currentStatistics.data.targets[field];
+                      return (
+                        <div className="journal-goal" key={field}>
+                          <div className="journal-goal__heading">
+                            <strong>{label}</strong>
+                            <span>
+                              {goal.target === null
+                                ? text.noTarget
+                                : `${goal.daysMet ?? 0}/${goal.daysWithData}`}
+                            </span>
+                          </div>
+                          {goal.target !== null && (
+                            <div
+                              aria-label={`${label} ${goal.completionRate ?? 0}%`}
+                              aria-valuemax="100"
+                              aria-valuemin="0"
+                              aria-valuenow={goal.completionRate ?? 0}
+                              className="journal-goal__track"
+                              role="progressbar"
+                            >
+                              <span
+                                style={{
+                                  width: `${goal.completionRate ?? 0}%`,
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="journal-stat-section">
+                  <h3>{text.moods}</h3>
+                  {Object.keys(currentStatistics.data.moods).length ? (
+                    <ul className="journal-mood-stat-list">
+                      {Object.entries(currentStatistics.data.moods)
+                        .sort((left, right) => right[1] - left[1])
+                        .map(([mood, count]) => (
+                          <li key={mood}>
+                            <span>{text[`mood_${mood}`] ?? mood}</span>
+                            <strong>{count}</strong>
+                          </li>
+                        ))}
+                    </ul>
+                  ) : (
+                    <p className="journal-empty-state">{text.noStatistics}</p>
+                  )}
+                </section>
+
+                <section className="journal-stat-section">
+                  <h3>{text.habitProgress}</h3>
+                  {currentStatistics.data.habits.length ? (
+                    <div className="journal-table-scroll">
+                      <table className="journal-stat-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">{text.habitName}</th>
+                            <th scope="col">{text.habitDone}</th>
+                            <th scope="col">{text.habitNotDone}</th>
+                            <th scope="col">{text.habitSkipped}</th>
+                            <th scope="col">{text.rate}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {currentStatistics.data.habits.map((habit) => (
+                            <tr key={habit.id}>
+                              <th scope="row">{habit.name}</th>
+                              <td>{habit.counts.yes}</td>
+                              <td>{habit.counts.no}</td>
+                              <td>{habit.counts.skipped}</td>
+                              <td>
+                                {habit.completionRate === null
+                                  ? "—"
+                                  : `${habit.completionRate}%`}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="journal-empty-state">{text.noHabits}</p>
+                  )}
+                </section>
+              </>
+            )}
+          </WidgetCard>
         </main>
 
         <aside className="journal-sidebar">
@@ -1636,6 +1935,34 @@ export const JournalPage = () => {
                 placeholder="Europe/Rome"
                 value={visibleSettingsTimezone}
               />
+              <div className="journal-settings-targets">
+                {[
+                  ["sleepHours", text.targetSleep, 0, 24, "0.5"],
+                  ["waterLiters", text.targetWater, 0, 30, "0.1"],
+                  ["steps", text.targetSteps, 0, 300000, "1"],
+                  ["workoutMinutes", text.targetWorkout, 0, 1440, "1"],
+                ].map(([field, label, min, max, step]) => (
+                  <TextField
+                    helperText={text.targetOptional}
+                    key={field}
+                    label={label}
+                    max={max}
+                    min={min}
+                    onChange={(event) =>
+                      setSettingsTargets((current) => ({
+                        ...current,
+                        [field]:
+                          event.target.value === ""
+                            ? null
+                            : Number(event.target.value),
+                      }))
+                    }
+                    step={step}
+                    type="number"
+                    value={visibleSettingsTargets[field] ?? ""}
+                  />
+                ))}
+              </div>
               {settingsMessage && (
                 <p
                   className={

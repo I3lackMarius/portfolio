@@ -8,6 +8,7 @@ import {
   getMonthDateRange,
   normalizeJournalHabit,
   normalizeJournalEntry,
+  normalizeJournalTargets,
 } from './journal.js';
 
 test('journal dates are calendar dates and reject rollover values', () => {
@@ -67,4 +68,18 @@ test('habit definitions validate names, weekly cadence, and stable identifiers',
     TypeError,
   );
   assert.throws(() => assertJournalHabitId('not-an-id'), TypeError);
+});
+
+test('wellbeing targets validate units and allow explicit disabling', () => {
+  assert.deepEqual(normalizeJournalTargets({ steps: null }, { partial: true }), {
+    steps: null,
+  });
+  assert.throws(
+    () => normalizeJournalTargets({ steps: 4.5 }, { partial: true }),
+    TypeError,
+  );
+  assert.throws(
+    () => normalizeJournalTargets({ waterLiters: 31 }, { partial: true }),
+    TypeError,
+  );
 });

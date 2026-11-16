@@ -230,6 +230,132 @@
   justify-content: flex-end;
 }
 
+.journal-stat-summary,
+.journal-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.journal-stat-card {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  border: 1px solid var(--life-line);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--life-paper);
+}
+
+.journal-stat-card span,
+.journal-stat-card small {
+  color: var(--life-muted);
+  font-size: 11px;
+}
+
+.journal-stat-card strong {
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-stat-section {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-top: 20px;
+  border-top: 1px solid var(--life-line);
+  padding-top: 18px;
+}
+
+.journal-goal-list {
+  display: grid;
+  gap: 12px;
+}
+
+.journal-goal {
+  display: grid;
+  gap: 6px;
+}
+
+.journal-goal__heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.journal-goal__heading span {
+  color: var(--life-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-goal__track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--life-subtle);
+}
+
+.journal-goal__track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--journal-accent);
+}
+
+.journal-mood-stat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-mood-stat-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--life-line);
+  border-radius: 99px;
+  padding: 6px 10px;
+  background: var(--life-paper);
+}
+
+.journal-mood-stat-list strong {
+  color: var(--journal-accent);
+}
+
+.journal-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.journal-stat-table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.journal-stat-table th,
+.journal-stat-table td {
+  border-bottom: 1px solid var(--life-line);
+  padding: 9px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.journal-stat-table th {
+  font-weight: 700;
+}
+
+.journal-stat-table td {
+  font-variant-numeric: tabular-nums;
+}
+
 .journal-success {
   color: var(--life-success) !important;
   font-weight: 650;
@@ -355,6 +481,11 @@
 
 .journal-search,
 .journal-settings {
+  display: grid;
+  gap: 12px;
+}
+
+.journal-settings-targets {
   display: grid;
   gap: 12px;
 }

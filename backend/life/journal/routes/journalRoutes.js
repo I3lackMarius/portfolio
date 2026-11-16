@@ -23,6 +23,7 @@ router.get('/calendar', controller.getCalendar);
 router.get('/search', controller.searchEntries);
 router.get('/settings', controller.getSettings);
 router.patch('/settings', controller.updateSettings);
+router.get('/statistics', controller.getStatistics);
 router.get('/habits', controller.getHabits);
 router.post('/habits', controller.createHabit);
 router.put('/habits/order', controller.reorderHabits);
