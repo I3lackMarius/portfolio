@@ -10,6 +10,7 @@ import {
 import { financeAccountRepository } from '../repositories/financeAccountRepository.js';
 import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
 import { financeTransactionRepository } from '../repositories/financeTransactionRepository.js';
+import { financeInvestmentRepository } from '../repositories/financeInvestmentRepository.js';
 import { classifyTransactionMatch, createEventCandidateFingerprint } from '../domain/deduplication.js';
 import { financeError, requireOwner } from '../financeErrors.js';
 import { financeBankingRepository } from './bankingRepository.js';
@@ -343,6 +344,15 @@ export const createFinanceBankSyncService = ({
     );
     if (!account || account.status !== 'active') {
       throw financeError(404, 'FINANCE_ACCOUNT_NOT_FOUND');
+    }
+    if (
+      await financeInvestmentRepository.findPortfolioByCashAccountId(
+        tenantId,
+        account._id,
+        { session },
+      )
+    ) {
+      throw financeError(409, 'FINANCE_INVESTMENT_CASH_ACCOUNT_LOCKED');
     }
     if (account.currency !== accountLink.currency) {
       throw financeError(409, 'ENABLE_BANKING_ACCOUNT_CURRENCY_MISMATCH');

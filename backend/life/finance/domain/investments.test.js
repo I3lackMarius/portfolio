@@ -5,6 +5,7 @@ import {
   calculateInvestmentSnapshot,
   calculateTradeGrossMinor,
   formatInvestmentQuantity,
+  getEffectiveInvestmentOperations,
   InvestmentDomainError,
   parseInvestmentQuantity,
 } from './investments.js';
@@ -63,6 +64,8 @@ test('investment snapshot derives cash, contributions and open positions', () =>
       symbol: 'ABC',
       instrumentName: 'Example fund',
       quantityAtoms: 300000000,
+      grossAmountMinor: 3000,
+      feesMinor: 100,
     },
     {
       kind: 'sell',
@@ -71,11 +74,63 @@ test('investment snapshot derives cash, contributions and open positions', () =>
       symbol: 'ABC',
       instrumentName: 'Example fund',
       quantityAtoms: 100000000,
+      grossAmountMinor: 1000,
+      feesMinor: 0,
     },
   ]);
   assert.equal(snapshot.cashBalanceMinor, 7950);
   assert.equal(snapshot.netContributionsMinor, 10000);
+  assert.equal(snapshot.realizedProfitLossMinor, 17);
   assert.deepEqual(snapshot.positions, [
-    { symbol: 'ABC', instrumentName: 'Example fund', quantityAtoms: 200000000 },
+    {
+      symbol: 'ABC',
+      instrumentName: 'Example fund',
+      quantityAtoms: 200000000,
+      costBasisMinor: 2067,
+      averageCostMinorPerUnit: 1034,
+      realizedProfitLossMinor: 17,
+    },
   ]);
+});
+
+test('opening positions carry their stated basis and corrections preserve as-of history', () => {
+  const original = {
+    _id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+    operationDate: '2026-01-10',
+    createdAt: new Date('2026-01-10T12:00:00.000Z'),
+    kind: 'opening_position',
+    symbol: 'ABC',
+    instrumentName: 'Example fund',
+    quantityAtoms: 200000000,
+    costBasisMinor: 20000,
+    cashDeltaMinor: 0,
+    netContributionMinor: 20000,
+    feesMinor: 0,
+  };
+  const correction = {
+    ...original,
+    _id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+    createdAt: new Date('2026-02-10T12:00:00.000Z'),
+    costBasisMinor: 18000,
+    netContributionMinor: 18000,
+    correctsOperationId: original._id,
+    correctionDate: '2026-02-10',
+    timelineCreatedAt: original.createdAt,
+    timelineOrderId: original._id,
+  };
+
+  assert.deepEqual(
+    getEffectiveInvestmentOperations([original, correction], '2026-01-31'),
+    [original],
+  );
+  const effective = getEffectiveInvestmentOperations(
+    [original, correction],
+    '2026-02-10',
+  );
+  assert.deepEqual(effective, [correction]);
+  assert.equal(calculateInvestmentSnapshot(effective).netContributionsMinor, 18000);
+  assert.equal(
+    calculateInvestmentSnapshot(effective).positions[0].costBasisMinor,
+    18000,
+  );
 });

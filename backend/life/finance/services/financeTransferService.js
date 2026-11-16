@@ -8,6 +8,8 @@ import { financeAccountRepository } from '../repositories/financeAccountReposito
 import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
 import { financeTransactionRepository } from '../repositories/financeTransactionRepository.js';
 import { financeTransferRepository } from '../repositories/financeTransferRepository.js';
+import { financeInvestmentRepository } from '../repositories/financeInvestmentRepository.js';
+import { recordInvestmentTransfer } from './financeInvestmentService.js';
 import {
   assertSameIdempotentRequest,
   hashIdempotencyKey,
@@ -115,6 +117,60 @@ const serializeReversedTransfer = async (tenantId, transfer) => {
     transfer: serializeTransfer(transfer),
     reversals: reversals.map(serializeTransaction),
   };
+};
+
+const recordMappedTransferMovements = async ({
+  tenantId,
+  userId,
+  transfer,
+  movements,
+  accountsById,
+  session,
+}) => {
+  for (const transaction of movements) {
+    const account = accountsById.get(String(transaction.accountId));
+    if (!account) continue;
+    const portfolio =
+      await financeInvestmentRepository.findPortfolioByCashAccountId(
+        tenantId,
+        account._id,
+        { session },
+      );
+    if (!portfolio) continue;
+
+    const isFee = ['fee', 'reversal_fee'].includes(transaction.transferRole);
+    let kind;
+    let netContributionMinor;
+    if (isFee) {
+      kind = 'fee';
+      netContributionMinor = 0;
+    } else {
+      kind = transaction.amountMinor > 0 ? 'contribution' : 'withdrawal';
+      const transferFee =
+        transfer.feeTreatment === 'included' ? transfer.feeAmountMinor : 0;
+      const principal =
+        transaction.transferRole === 'source' ||
+        transaction.transferRole === 'reversal_source'
+          ? Math.abs(transaction.amountMinor) - transferFee
+          : Math.abs(transaction.amountMinor);
+      netContributionMinor =
+        kind === 'contribution' ? principal : -principal;
+    }
+
+    await recordInvestmentTransfer({
+      tenantId,
+      userId,
+      portfolio,
+      transfer,
+      cashAccount: account,
+      transaction,
+      kind,
+      amountMinor: Math.abs(transaction.amountMinor),
+      cashDeltaMinor: transaction.amountMinor,
+      netContributionMinor,
+      session,
+    });
+  }
 };
 
 const parseTransferInput = async (tenantId, body, { session } = {}) => {
@@ -408,6 +464,7 @@ export const financeTransferService = {
           );
         transfer.sourceTransactionId = sourceTransaction._id;
         transfer.destinationTransactionId = destinationTransaction._id;
+        const linkedMovements = [sourceTransaction, destinationTransaction];
         if (freshInput.feeTreatment === 'separate') {
           const feeTransaction = await financeTransactionRepository.create(
             transactionData({
@@ -427,8 +484,22 @@ export const financeTransferService = {
             session,
           );
           transfer.feeTransactionId = feeTransaction._id;
+          linkedMovements.push(feeTransaction);
         }
         await transfer.save({ session });
+        await recordMappedTransferMovements({
+          tenantId,
+          userId,
+          transfer,
+          movements: linkedMovements,
+          accountsById: new Map(
+            [
+              freshInput.sourceAccount,
+              freshInput.destinationAccount,
+            ].map((account) => [String(account._id), account]),
+          ),
+          session,
+        });
 
         await financeAuditRepository.create(
           createAuditEntry({
@@ -534,6 +605,7 @@ export const financeTransferService = {
         const accountIds = [
           ...new Set(originals.map((entry) => String(entry.accountId))),
         ];
+        const accountsById = new Map();
         for (const accountId of accountIds) {
           const account =
             await financeAccountRepository.bumpLedgerRevision(
@@ -542,6 +614,7 @@ export const financeTransferService = {
               { session, requireActive: false, updatedBy: userId },
             );
           if (!account) throw financeError(404, 'FINANCE_ACCOUNT_NOT_FOUND');
+          accountsById.set(String(account._id), account);
         }
         const reversalByOriginal = new Map();
         for (const original of originals) {
@@ -572,6 +645,14 @@ export const financeTransferService = {
             session,
           );
           reversalByOriginal.set(String(original._id), reversal);
+          await recordMappedTransferMovements({
+            tenantId,
+            userId,
+            transfer: { ...transfer.toObject(), bookingDate },
+            movements: [reversal],
+            accountsById,
+            session,
+          });
           original.status = 'reversed';
           original.reversedByTransactionId = reversal._id;
           original.updatedBy = userId;

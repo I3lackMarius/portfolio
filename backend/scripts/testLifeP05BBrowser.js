@@ -489,6 +489,7 @@ const runOwnerScenario = async () => {
 
   await createAccount("Synthetic checking", "1000.00");
   await createAccount("Synthetic reserve", "250.00");
+  await createAccount("Synthetic broker cash", "0.00");
   await tabs.getByRole("button", { name: "Accounts", exact: true }).click();
   await page.getByRole("heading", {
     name: "Synthetic checking",
@@ -1072,6 +1073,9 @@ const runOwnerScenario = async () => {
   const portfolioForm = investmentsPanel.locator("details form");
   await portfolioForm.getByLabel("Portfolio name").fill("Synthetic ETF portfolio");
   await portfolioForm.getByLabel("Currency").fill("EUR");
+  await portfolioForm
+    .getByLabel("Dedicated broker cash account")
+    .selectOption({ label: "Synthetic broker cash" });
   const createPortfolioResponse = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.endsWith("/finance/investments") &&
@@ -1082,18 +1086,54 @@ const runOwnerScenario = async () => {
   const portfolioSelector = investmentsPanel.locator("select").first();
   await portfolioSelector.selectOption({ label: "Synthetic ETF portfolio · EUR" });
 
-  const operationForm = investmentsPanel.locator(".life-investments__forms form").first();
-  await operationForm.getByLabel("Operation type").selectOption("contribution");
-  await operationForm.getByLabel("Date").fill(today);
-  await operationForm.getByLabel("Amount").fill("500.00");
+  await tabs.getByRole("button", { name: "Movements", exact: true }).click();
+  await page.getByRole("button", { name: "Transfer", exact: true }).click();
+  await dialog.getByLabel("From account").selectOption({
+    label: "Synthetic checking · EUR",
+  });
+  await dialog.getByLabel("To account").selectOption({
+    label: "Synthetic broker cash · EUR",
+  });
+  await dialog.getByLabel("Amount debited").fill("500.00");
+  await dialog.getByLabel("Amount credited").fill("500.00");
+  await dialog.getByLabel("Date").fill(today);
   const contributionResponse = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname.endsWith("/operations") &&
+      new URL(response.url()).pathname.endsWith("/transfers") &&
       response.request().method() === "POST",
   );
-  await operationForm.getByRole("button", { name: "Record", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
   assert.equal((await contributionResponse).status(), 201);
+  await page.getByRole("status").filter({ hasText: "Transfer recorded." }).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  await tabs.getByRole("button", { name: "Investments", exact: true }).click();
+  await investmentsPanel.waitFor({ state: "visible" });
 
+  const planForm = investmentsPanel.locator(".life-investments__forms form").first();
+  await planForm.getByLabel("Monthly amount").fill("100.00");
+  await planForm.getByLabel("Plan start date").fill(today);
+  const contributionPlanResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/contribution-plan") &&
+      response.request().method() === "PUT",
+  );
+  await planForm.getByRole("button", { name: "Save plan", exact: true }).click();
+  assert.equal((await contributionPlanResponse).status(), 200);
+  const contributionPlanTable = investmentsPanel.locator(
+    ".life-investments__forms table",
+  );
+  await contributionPlanTable
+    .getByText("€500.00", { exact: true })
+    .first()
+    .waitFor();
+  await contributionPlanTable
+    .getByText("€100.00", { exact: true })
+    .first()
+    .waitFor();
+
+  const operationForm = investmentsPanel
+    .locator(".life-investments__forms form")
+    .nth(1);
   await operationForm.getByLabel("Operation type").selectOption("buy");
   await operationForm.getByLabel("Date").fill(today);
   await operationForm.getByLabel("Ticker / symbol").fill("SYN");
@@ -1109,9 +1149,33 @@ const runOwnerScenario = async () => {
   await operationForm.getByRole("button", { name: "Record", exact: true }).click();
   assert.equal((await buyResponse).status(), 201);
 
+  const correctBuy = investmentsPanel.getByRole("button", {
+    name: "Correct investment operation: SYN",
+    exact: true,
+  });
+  await correctBuy.waitFor();
+  await correctBuy.click();
+  const correctionHeading = investmentsPanel.getByRole("heading", {
+    name: "Correct investment operation",
+    exact: true,
+  });
+  await correctionHeading.waitFor();
+  const correctionPanel = correctionHeading.locator("xpath=..");
+  const correctionForm = correctionPanel.locator("form");
+  await correctionForm.getByLabel("Unit price").fill("90.00");
+  const correctionResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/correct") &&
+      response.request().method() === "POST",
+  );
+  await correctionForm
+    .getByRole("button", { name: "Save correction", exact: true })
+    .click();
+  assert.equal((await correctionResponse).status(), 201);
+
   const investmentValuationForm = investmentsPanel
     .locator(".life-investments__forms form")
-    .nth(1);
+    .nth(2);
   await investmentValuationForm.getByLabel("Securities value").fill("120.00");
   await investmentValuationForm.getByLabel("Date").fill(today);
   const investmentValuationResponse = page.waitForResponse(
@@ -1123,7 +1187,7 @@ const runOwnerScenario = async () => {
     .getByRole("button", { name: "Add valuation", exact: true })
     .click();
   assert.equal((await investmentValuationResponse).status(), 201);
-  await investmentsPanel.getByText("€519.00", { exact: true }).waitFor();
+  await investmentsPanel.getByText("€529.00", { exact: true }).waitFor();
   await investmentsPanel
     .getByRole("heading", { name: "Valuation history", exact: true })
     .waitFor();
@@ -1131,9 +1195,9 @@ const runOwnerScenario = async () => {
     .locator(".life-finance-category-list")
     .getByText(/Synthetic ETF/)
     .waitFor();
-  assert.match(await investmentsPanel.innerText(), /€399\.00/);
-  assert.match(await investmentsPanel.innerText(), /€519\.00/);
-  pass("owner can create a portfolio, record trades, and value investment positions");
+  assert.match(await investmentsPanel.innerText(), /€409\.00/);
+  assert.match(await investmentsPanel.innerText(), /€529\.00/);
+  pass("owner can transfer, create a PAC plan, record trades, correct them, and value positions");
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const investmentLayout = await page.evaluate(() => ({
@@ -1155,7 +1219,7 @@ const runOwnerScenario = async () => {
   const updatedNetWorthPanel = page.locator(".life-net-worth");
   await updatedNetWorthPanel.waitFor({ state: "visible" });
   await updatedNetWorthPanel.getByText("Investment cash", { exact: true }).waitFor();
-  assert.match(await updatedNetWorthPanel.innerText(), /€399\.00/);
+  assert.match(await updatedNetWorthPanel.innerText(), /€409\.00/);
   assert.match(await updatedNetWorthPanel.innerText(), /€120\.00/);
   pass("investment cash and securities are included in net worth");
 

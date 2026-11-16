@@ -6,6 +6,7 @@ import { entitlementService as defaultEntitlementService } from '../../core/enti
 import { membershipService as defaultMembershipService } from '../../core/membershipService.js';
 import { runFinanceTransaction } from '../services/transactionRunner.js';
 import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
+import { financeInvestmentRepository } from '../repositories/financeInvestmentRepository.js';
 import { EnableBankingProviderError, enableBankingClient } from './providerClient.js';
 import {
   getEnableBankingAvailability,
@@ -1109,6 +1110,15 @@ export const createFinanceBankingService = ({
       );
       if (!account || account.status !== 'active') {
         throw financeError(404, 'FINANCE_ACCOUNT_NOT_FOUND');
+      }
+      if (
+        await financeInvestmentRepository.findPortfolioByCashAccountId(
+          tenantId,
+          account._id,
+          { session },
+        )
+      ) {
+        throw financeError(409, 'FINANCE_INVESTMENT_CASH_ACCOUNT_LOCKED');
       }
       if (account.currency !== accountLink.currency) {
         throw financeError(409, 'ENABLE_BANKING_ACCOUNT_CURRENCY_MISMATCH');

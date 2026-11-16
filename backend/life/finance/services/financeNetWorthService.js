@@ -64,6 +64,11 @@ export const financeNetWorthService = {
       (portfolio) =>
         !portfolio.archivedAt || portfolio.archivedAt.slice(0, 10) > asOf,
     );
+    const mappedCashAccountIds = new Set(
+      investmentResult.portfolios
+        .map((portfolio) => portfolio.cashAccountId)
+        .filter(Boolean),
+    );
     const liabilities = liabilityResult.liabilities.filter(
       (liability) =>
         liability.valuation &&
@@ -89,6 +94,7 @@ export const financeNetWorthService = {
     };
 
     for (const account of summary.accounts) {
+      if (mappedCashAccountIds.has(account.accountId)) continue;
       if (account.archivedAt && account.archivedAt.slice(0, 10) <= asOf) {
         continue;
       }

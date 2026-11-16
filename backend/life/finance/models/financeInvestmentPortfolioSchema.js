@@ -9,6 +9,10 @@ const financeInvestmentPortfolioSchema = new Schema(
       required: true,
       index: true,
     },
+    cashAccountId: {
+      type: Schema.Types.ObjectId,
+      ref: 'FinanceAccount',
+    },
     name: { type: String, required: true, trim: true, maxlength: 100 },
     currency: { type: String, required: true, uppercase: true },
     status: {
@@ -58,6 +62,13 @@ financeInvestmentPortfolioSchema.index({
   name: 1,
   _id: 1,
 });
+financeInvestmentPortfolioSchema.index(
+  { tenantId: 1, cashAccountId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { cashAccountId: { $type: 'objectId' } },
+  },
+);
 financeInvestmentPortfolioSchema.index(
   { tenantId: 1, idempotencyKeyHash: 1 },
   {

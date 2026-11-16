@@ -137,12 +137,25 @@ export const createFinanceController = ({
     201,
   ),
   updateInvestmentPortfolio: respond((req) => investmentService.update(req)),
+  listInvestmentUnlinkedMovements: respond((req) =>
+    investmentService.listUnlinkedMovements(req),
+  ),
   listInvestmentOperations: respond((req) =>
     investmentService.listOperations(req),
   ),
   createInvestmentOperation: respond(
     (req) => investmentService.createOperation(req),
     201,
+  ),
+  correctInvestmentOperation: respond(
+    (req) => investmentService.correctOperation(req),
+    201,
+  ),
+  getInvestmentContributionPlan: respond((req) =>
+    investmentService.getContributionPlan(req),
+  ),
+  saveInvestmentContributionPlan: respond(
+    (req) => investmentService.saveContributionPlan(req),
   ),
   addInvestmentValuation: respond(
     (req) => investmentService.addValuation(req),

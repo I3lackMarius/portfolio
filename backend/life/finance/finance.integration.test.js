@@ -14,6 +14,7 @@ const password = 'Synthetic-Finance-Test-Password-2026';
 let app;
 let User;
 let Session;
+let LoginAttempt;
 let Tenant;
 let Membership;
 let Entitlement;
@@ -119,6 +120,24 @@ const createAccount = async (auth, input, key) =>
     key,
   });
 
+const createBrokerCashAccount = async (
+  auth,
+  { name, currency, openingDate, key },
+) =>
+  readJson(
+    await createAccount(
+      auth,
+      {
+        name,
+        type: 'cash',
+        currency,
+        openingBalance: '0',
+        openingDate,
+      },
+      key,
+    ),
+  );
+
 const uploadImport = async (auth, { accountId, fileName, contents }) => {
   const form = new FormData();
   form.set('accountId', accountId);
@@ -147,6 +166,7 @@ before(
     [
       User,
       Session,
+      LoginAttempt,
       Tenant,
       Membership,
       Entitlement,
@@ -176,6 +196,9 @@ before(
     ] = await Promise.all([
       import('../../models/User.js').then((module) => module.default),
       import('../../models/Session.js').then((module) => module.default),
+      import('../../models/LoginAttempt.js').then(
+        (module) => module.default,
+      ),
       import('../core/tenantRepository.js').then((module) => module.Tenant),
       import('../core/membershipRepository.js').then(
         (module) => module.Membership,
@@ -256,6 +279,7 @@ before(
       [
         User,
         Session,
+        LoginAttempt,
         Tenant,
         Membership,
         Entitlement,
@@ -299,6 +323,7 @@ beforeEach(async () => {
   await Promise.all([
     User.deleteMany({}),
     Session.deleteMany({}),
+    LoginAttempt.deleteMany({}),
     Tenant.deleteMany({}),
     Membership.deleteMany({}),
     Entitlement.deleteMany({}),
@@ -864,16 +889,43 @@ test('investment portfolios enforce exact trades, idempotency, ownership and net
   const memberAuth = await authenticate(member.email);
   const outsiderAuth = await authenticate(outsider.email);
   const date = financeDateOffset(0);
+  const fundingAccount = await readJson(
+    await createAccount(
+      ownerAuth,
+      {
+        name: 'Synthetic portfolio funding',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '100.00',
+        openingDate: date,
+      },
+      'investment-funding-account-001',
+    ),
+  );
+  const brokerCashAccount = await createBrokerCashAccount(ownerAuth, {
+    name: 'Synthetic broker cash',
+    currency: 'EUR',
+    openingDate: date,
+    key: 'investment-broker-cash-001',
+  });
   const createdPortfolio = await request(ownerAuth, '/investments', {
     method: 'POST',
-    body: { name: 'Synthetic Index Portfolio', currency: 'EUR' },
+    body: {
+      name: 'Synthetic Index Portfolio',
+      currency: 'EUR',
+      cashAccountId: brokerCashAccount.id,
+    },
     key: 'investment-portfolio-create-001',
   });
   assert.equal(createdPortfolio.status, 201);
   const portfolio = await readJson(createdPortfolio);
   const portfolioReplay = await request(ownerAuth, '/investments', {
     method: 'POST',
-    body: { name: 'Synthetic Index Portfolio', currency: 'EUR' },
+    body: {
+      name: 'Synthetic Index Portfolio',
+      currency: 'EUR',
+      cashAccountId: brokerCashAccount.id,
+    },
     key: 'investment-portfolio-create-001',
   });
   assert.equal((await readJson(portfolioReplay)).id, portfolio.id);
@@ -894,37 +946,83 @@ test('investment portfolios enforce exact trades, idempotency, ownership and net
     operationDate: date,
     amount: '100.00',
   };
-  const contributionResponse = await request(
+  const manualContribution = await request(
     ownerAuth,
     `/investments/${portfolio.id}/operations`,
     {
       method: 'POST',
       body: contributionInput,
-      key: 'investment-contribution-001',
+      key: 'investment-manual-contribution-001',
     },
   );
+  assert.equal(manualContribution.status, 409);
+  assert.equal(
+    (await readJson(manualContribution)).code,
+    'FINANCE_INVESTMENT_TRANSFER_REQUIRED',
+  );
+  const portfolioTransferInput = {
+    sourceAccountId: fundingAccount.id,
+    destinationAccountId: brokerCashAccount.id,
+    sourceAmount: '100.00',
+    destinationAmount: '100.00',
+    bookingDate: date,
+  };
+  const contributionResponse = await request(ownerAuth, '/transfers', {
+    method: 'POST',
+    body: portfolioTransferInput,
+    key: 'investment-contribution-transfer-001',
+  });
   assert.equal(contributionResponse.status, 201);
-  const contribution = await readJson(contributionResponse);
+  const contributionReplay = await request(ownerAuth, '/transfers', {
+    method: 'POST',
+    body: portfolioTransferInput,
+    key: 'investment-contribution-transfer-001',
+  });
+  assert.equal(contributionReplay.status, 201);
+  const contributionTransfer = await readJson(contributionResponse);
+  const replayedTransfer = await readJson(contributionReplay);
+  assert.equal(replayedTransfer.id, contributionTransfer.id);
+  const contribution = await FinanceInvestmentOperation.findOne({
+    tenantId: tenant._id,
+    portfolioId: portfolio.id,
+    kind: 'contribution',
+  });
   assert.equal(contribution.cashDeltaMinor, 10000);
-  const contributionReplay = await request(
-    ownerAuth,
-    `/investments/${portfolio.id}/operations`,
-    {
-      method: 'POST',
-      body: contributionInput,
-      key: 'investment-contribution-001',
+  const unlinkedBrokerMovement = await request(ownerAuth, '/transactions', {
+    method: 'POST',
+    body: {
+      accountId: brokerCashAccount.id,
+      amount: '1.00',
+      kind: 'expense',
+      description: 'Unlinked broker movement',
+      bookingDate: date,
     },
+    key: 'investment-unlinked-broker-movement-001',
+  });
+  assert.equal(unlinkedBrokerMovement.status, 409);
+  assert.equal(
+    (await readJson(unlinkedBrokerMovement)).code,
+    'FINANCE_INVESTMENT_LEDGER_OPERATION_REQUIRED',
   );
-  assert.equal((await readJson(contributionReplay)).id, contribution.id);
-  const reusedKey = await request(
+  const archiveBrokerAccount = await request(
     ownerAuth,
-    `/investments/${portfolio.id}/operations`,
-    {
-      method: 'POST',
-      body: { ...contributionInput, amount: '101.00' },
-      key: 'investment-contribution-001',
-    },
+    `/accounts/${brokerCashAccount.id}`,
+    { method: 'PATCH', body: { status: 'archived' } },
   );
+  assert.equal(archiveBrokerAccount.status, 409);
+  assert.equal(
+    (await readJson(archiveBrokerAccount)).code,
+    'FINANCE_INVESTMENT_CASH_ACCOUNT_LOCKED',
+  );
+  const reusedKey = await request(ownerAuth, '/transfers', {
+    method: 'POST',
+    body: {
+      ...portfolioTransferInput,
+      sourceAmount: '99.00',
+      destinationAmount: '99.00',
+    },
+    key: 'investment-contribution-transfer-001',
+  });
   assert.equal(reusedKey.status, 409);
 
   const buyInput = {
@@ -1040,25 +1138,57 @@ test('investment portfolios enforce exact trades, idempotency, ownership and net
   assert.equal(summary.totalValueMinor, 10450);
   assert.equal(summary.profitLossMinor, 450);
   assert.deepEqual(summary.positions, [
-    { symbol: 'SYN', instrumentName: 'Synthetic Index Fund', quantityAtoms: 200000000 },
+    {
+      symbol: 'SYN',
+      instrumentName: 'Synthetic Index Fund',
+      quantityAtoms: 200000000,
+      costBasisMinor: 2067,
+      averageCostMinorPerUnit: 1034,
+      realizedProfitLossMinor: 117,
+    },
   ]);
 
+  const staleFundingAccount = await readJson(
+    await createAccount(
+      ownerAuth,
+      {
+        name: 'Synthetic USD funding',
+        type: 'checking',
+        currency: 'USD',
+        openingBalance: '20.00',
+        openingDate: date,
+      },
+      'investment-stale-funding-account-001',
+    ),
+  );
+  const staleBrokerCashAccount = await createBrokerCashAccount(ownerAuth, {
+    name: 'Synthetic USD broker cash',
+    currency: 'USD',
+    openingDate: date,
+    key: 'investment-stale-broker-cash-001',
+  });
   const stalePortfolioResponse = await request(ownerAuth, '/investments', {
     method: 'POST',
-    body: { name: 'Stale valuation portfolio', currency: 'USD' },
+    body: {
+      name: 'Stale valuation portfolio',
+      currency: 'USD',
+      cashAccountId: staleBrokerCashAccount.id,
+    },
     key: 'investment-stale-portfolio-001',
   });
   assert.equal(stalePortfolioResponse.status, 201);
   const stalePortfolio = await readJson(stalePortfolioResponse);
-  const staleContribution = await request(
-    ownerAuth,
-    `/investments/${stalePortfolio.id}/operations`,
-    {
-      method: 'POST',
-      body: { kind: 'contribution', operationDate: date, amount: '20.00' },
-      key: 'investment-stale-contribution-001',
+  const staleContribution = await request(ownerAuth, '/transfers', {
+    method: 'POST',
+    body: {
+      sourceAccountId: staleFundingAccount.id,
+      destinationAccountId: staleBrokerCashAccount.id,
+      sourceAmount: '20.00',
+      destinationAmount: '20.00',
+      bookingDate: date,
     },
-  );
+    key: 'investment-stale-contribution-transfer-001',
+  });
   assert.equal(staleContribution.status, 201);
   const staleBuy = await request(
     ownerAuth,
@@ -1125,9 +1255,36 @@ test('investment portfolios enforce exact trades, idempotency, ownership and net
   assert.equal(dollar.investmentCashMinor, 1000);
   assert.equal(dollar.unvaluedPortfolios, 1);
 
-  const archivedPortfolioResponse = await request(
+  const nonEmptyArchive = await request(
     ownerAuth,
     `/investments/${portfolio.id}`,
+    { method: 'PATCH', body: { status: 'archived' } },
+  );
+  assert.equal(nonEmptyArchive.status, 409);
+  assert.equal(
+    (await readJson(nonEmptyArchive)).code,
+    'FINANCE_INVESTMENT_PORTFOLIO_NOT_EMPTY',
+  );
+  const archiveCashAccount = await createBrokerCashAccount(ownerAuth, {
+    name: 'Empty archive broker cash',
+    currency: 'EUR',
+    openingDate: date,
+    key: 'investment-archive-cash-001',
+  });
+  const archivePortfolio = await readJson(
+    await request(ownerAuth, '/investments', {
+      method: 'POST',
+      body: {
+        name: 'Empty archive portfolio',
+        currency: 'EUR',
+        cashAccountId: archiveCashAccount.id,
+      },
+      key: 'investment-archive-portfolio-001',
+    }),
+  );
+  const archivedPortfolioResponse = await request(
+    ownerAuth,
+    `/investments/${archivePortfolio.id}`,
     { method: 'PATCH', body: { status: 'archived' } },
   );
   assert.equal(archivedPortfolioResponse.status, 200);
@@ -1136,15 +1293,19 @@ test('investment portfolios enforce exact trades, idempotency, ownership and net
     await request(ownerAuth, '/investments'),
   );
   assert.equal(
-    activePortfolios.portfolios.some(({ id }) => id === portfolio.id),
+    activePortfolios.portfolios.some(({ id }) => id === archivePortfolio.id),
     false,
   );
   const archivedWrite = await request(
     ownerAuth,
-    `/investments/${portfolio.id}/operations`,
+    `/investments/${archivePortfolio.id}/operations`,
     {
       method: 'POST',
-      body: contributionInput,
+      body: {
+        kind: 'dividend',
+        operationDate: date,
+        amount: '1.00',
+      },
       key: 'investment-archived-write-001',
     },
   );
@@ -1155,7 +1316,7 @@ test('investment portfolios enforce exact trades, idempotency, ownership and net
   );
   const restoredPortfolio = await request(
     ownerAuth,
-    `/investments/${portfolio.id}`,
+    `/investments/${archivePortfolio.id}`,
     { method: 'PATCH', body: { status: 'active' } },
   );
   assert.equal(restoredPortfolio.status, 200);
@@ -1177,7 +1338,430 @@ test('investment portfolios enforce exact trades, idempotency, ownership and net
       tenantId: tenant._id,
       entityType: { $in: ['investmentPortfolio', 'investmentOperation', 'investmentValuation'] },
     }),
-    11,
+    12,
+  );
+});
+
+test('investment opening positions, PAC plans and corrections stay auditable without rewriting ledger history', async () => {
+  const auth = await authenticate(owner.email);
+  const date = financeDateOffset(-3);
+  const beforeCorrection = financeDateOffset(-1);
+  const fundingAccount = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Correction test funding',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '100.00',
+        openingDate: date,
+      },
+      'investment-correction-funding-001',
+    ),
+  );
+  const cashAccount = await createBrokerCashAccount(auth, {
+    name: 'Correction test broker cash',
+    currency: 'EUR',
+    openingDate: date,
+    key: 'investment-correction-cash-001',
+  });
+  const portfolio = await readJson(
+    await request(auth, '/investments', {
+      method: 'POST',
+      body: {
+        name: 'Correction test portfolio',
+        currency: 'EUR',
+        cashAccountId: cashAccount.id,
+      },
+      key: 'investment-correction-portfolio-001',
+    }),
+  );
+  const transfer = await request(auth, '/transfers', {
+    method: 'POST',
+    body: {
+      sourceAccountId: fundingAccount.id,
+      destinationAccountId: cashAccount.id,
+      sourceAmount: '100.00',
+      destinationAmount: '100.00',
+      bookingDate: date,
+    },
+    key: 'investment-correction-transfer-001',
+  });
+  assert.equal(transfer.status, 201);
+
+  const opening = await request(
+    auth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        kind: 'opening_position',
+        operationDate: date,
+        symbol: 'BASE',
+        instrumentName: 'Synthetic opening fund',
+        quantity: '2',
+        costBasis: '50.00',
+      },
+      key: 'investment-opening-position-001',
+    },
+  );
+  assert.equal(opening.status, 201);
+  assert.equal((await readJson(opening)).cashDeltaMinor, 0);
+
+  const buy = await request(
+    auth,
+    `/investments/${portfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        kind: 'buy',
+        operationDate: date,
+        symbol: 'SYN',
+        instrumentName: 'Synthetic correction fund',
+        quantity: '2',
+        unitPrice: '10.00',
+      },
+      key: 'investment-correctable-buy-001',
+    },
+  );
+  assert.equal(buy.status, 201);
+  const original = await readJson(buy);
+  assert.ok(original.ledgerTransactionId);
+  const beforeCorrectionTransactions = await FinanceTransaction.countDocuments({
+    tenantId: tenant._id,
+  });
+
+  const planResponse = await request(
+    auth,
+    `/investments/${portfolio.id}/contribution-plan`,
+    {
+      method: 'PUT',
+      body: {
+        monthlyAmount: '50.00',
+        startDate: date,
+        status: 'active',
+        revision: 0,
+      },
+    },
+  );
+  assert.equal(planResponse.status, 200);
+  const plan = (await readJson(planResponse)).plan;
+  assert.equal(plan.monthlyAmountMinor, 5000);
+  assert.equal(plan.revision, 0);
+
+  const planData = await readJson(
+    await request(
+      auth,
+      `/investments/${portfolio.id}/contribution-plan?asOf=${beforeCorrection}`,
+    ),
+  );
+  const currentPeriod = planData.periods.find(
+    ({ month }) => month === date.slice(0, 7),
+  );
+  assert.deepEqual(
+    {
+      plannedMinor: currentPeriod.plannedMinor,
+      actualMinor: currentPeriod.actualMinor,
+    },
+    { plannedMinor: 5000, actualMinor: 10000 },
+  );
+  assert.equal(
+    await FinanceTransaction.countDocuments({ tenantId: tenant._id }),
+    beforeCorrectionTransactions,
+  );
+  const updatedPlan = await request(
+    auth,
+    `/investments/${portfolio.id}/contribution-plan`,
+    {
+      method: 'PUT',
+      body: {
+        monthlyAmount: '60.00',
+        startDate: date,
+        status: 'paused',
+        revision: 0,
+      },
+    },
+  );
+  assert.equal(updatedPlan.status, 200);
+  assert.equal((await readJson(updatedPlan)).plan.revision, 1);
+  const stalePlanUpdate = await request(
+    auth,
+    `/investments/${portfolio.id}/contribution-plan`,
+    {
+      method: 'PUT',
+      body: {
+        monthlyAmount: '60.00',
+        startDate: date,
+        status: 'paused',
+        revision: 0,
+      },
+    },
+  );
+  assert.equal(stalePlanUpdate.status, 409);
+
+  const correctionInput = {
+    kind: 'buy',
+    operationDate: date,
+    symbol: 'SYN',
+    instrumentName: 'Synthetic correction fund',
+    quantity: '2',
+    unitPrice: '8.00',
+  };
+  const correction = await request(
+    auth,
+    `/investments/${portfolio.id}/operations/${original.id}/correct`,
+    {
+      method: 'POST',
+      body: correctionInput,
+      key: 'investment-correction-001',
+    },
+  );
+  assert.equal(correction.status, 201);
+  const corrected = await readJson(correction);
+  assert.equal(corrected.correctsOperationId, original.id);
+  assert.equal(corrected.cashDeltaMinor, -1600);
+  const correctionReplay = await request(
+    auth,
+    `/investments/${portfolio.id}/operations/${original.id}/correct`,
+    {
+      method: 'POST',
+      body: correctionInput,
+      key: 'investment-correction-001',
+    },
+  );
+  assert.equal((await readJson(correctionReplay)).id, corrected.id);
+
+  const historical = await readJson(
+    await request(auth, `/investments?asOf=${beforeCorrection}`),
+  );
+  const historicalPortfolio = historical.portfolios.find(
+    ({ id }) => id === portfolio.id,
+  );
+  assert.equal(historicalPortfolio.cashBalanceMinor, 8000);
+  const current = await readJson(await request(auth, '/investments'));
+  const currentPortfolio = current.portfolios.find(
+    ({ id }) => id === portfolio.id,
+  );
+  assert.equal(currentPortfolio.cashBalanceMinor, 8400);
+  assert.deepEqual(
+    currentPortfolio.positions.find(({ symbol }) => symbol === 'SYN'),
+    {
+      symbol: 'SYN',
+      instrumentName: 'Synthetic correction fund',
+      quantityAtoms: 200000000,
+      costBasisMinor: 1600,
+      averageCostMinorPerUnit: 800,
+      realizedProfitLossMinor: 0,
+    },
+  );
+  assert.equal(
+    await FinanceTransaction.countDocuments({
+      tenantId: tenant._id,
+      accountId: cashAccount.id,
+      status: 'reversed',
+      investmentOperationId: original.id,
+    }),
+    1,
+  );
+  assert.equal(
+    await FinanceAudit.countDocuments({
+      tenantId: tenant._id,
+      entityType: 'investmentOperation',
+      entityId: corrected.id,
+      action: 'created',
+    }),
+    1,
+  );
+
+  const brokerWithdrawal = await request(auth, '/transfers', {
+    method: 'POST',
+    body: {
+      sourceAccountId: cashAccount.id,
+      destinationAccountId: fundingAccount.id,
+      sourceAmount: '10.00',
+      destinationAmount: '10.00',
+      bookingDate: financeDateOffset(0),
+    },
+    key: 'investment-linked-withdrawal-001',
+  });
+  assert.equal(brokerWithdrawal.status, 201);
+  const createdTransfer = await readJson(brokerWithdrawal);
+  const transferReversal = await request(
+    auth,
+    `/transfers/${createdTransfer.id}/reverse`,
+    {
+      method: 'POST',
+      body: { bookingDate: financeDateOffset(0) },
+      key: 'investment-linked-withdrawal-reversal-001',
+    },
+  );
+  assert.equal(transferReversal.status, 201);
+  const afterTransferReversal = await readJson(
+    await request(auth, '/investments'),
+  );
+  assert.equal(
+    afterTransferReversal.portfolios.find(({ id }) => id === portfolio.id)
+      .cashBalanceMinor,
+    8400,
+  );
+
+  const openingDate = financeDateOffset(-3);
+  const dividendDate = financeDateOffset(-2);
+  const feeDate = financeDateOffset(-1);
+  const existingMovementCashAccount = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Existing movement broker cash',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '0.00',
+        openingDate,
+      },
+      'investment-existing-movements-account-001',
+    ),
+  );
+  const dividendMovement = await readJson(
+    await request(auth, '/transactions', {
+      method: 'POST',
+      body: {
+        accountId: existingMovementCashAccount.id,
+        amount: '10.00',
+        kind: 'income',
+        description: 'Existing synthetic dividend',
+        bookingDate: dividendDate,
+      },
+      key: 'investment-existing-dividend-movement-001',
+    }),
+  );
+  const feeMovement = await readJson(
+    await request(auth, '/transactions', {
+      method: 'POST',
+      body: {
+        accountId: existingMovementCashAccount.id,
+        amount: '10.00',
+        kind: 'expense',
+        description: 'Existing synthetic broker fee',
+        bookingDate: feeDate,
+      },
+      key: 'investment-existing-fee-movement-001',
+    }),
+  );
+  const existingMovementPortfolioResponse = await request(auth, '/investments', {
+    method: 'POST',
+    body: {
+      name: 'Existing movement portfolio',
+      currency: 'EUR',
+      cashAccountId: existingMovementCashAccount.id,
+    },
+    key: 'investment-existing-movements-portfolio-001',
+  });
+  assert.equal(existingMovementPortfolioResponse.status, 201);
+  const existingMovementPortfolio = await readJson(
+    existingMovementPortfolioResponse,
+  );
+  const existingMovements = await request(
+    auth,
+    `/investments/${existingMovementPortfolio.id}/unlinked-movements`,
+  );
+  assert.equal(existingMovements.status, 200);
+  assert.deepEqual(
+    (await readJson(existingMovements)).transactions.map(({ id }) => id).sort(),
+    [dividendMovement.id, feeMovement.id].sort(),
+  );
+  const ledgerCountBeforeLink = await FinanceTransaction.countDocuments({
+    tenantId: tenant._id,
+    accountId: existingMovementCashAccount.id,
+  });
+
+  const linkedDividendOperation = await request(
+    auth,
+    `/investments/${existingMovementPortfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        kind: 'dividend',
+        amount: '10.00',
+        operationDate: dividendDate,
+        ledgerTransactionId: dividendMovement.id,
+      },
+      key: 'investment-existing-dividend-operation-001',
+    },
+  );
+  assert.equal(linkedDividendOperation.status, 201);
+  assert.equal(
+    (await readJson(linkedDividendOperation)).ledgerTransactionId,
+    dividendMovement.id,
+  );
+  const duplicateLink = await request(
+    auth,
+    `/investments/${existingMovementPortfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        kind: 'dividend',
+        amount: '10.00',
+        operationDate: dividendDate,
+        ledgerTransactionId: dividendMovement.id,
+      },
+      key: 'investment-existing-dividend-operation-duplicate-001',
+    },
+  );
+  assert.equal(duplicateLink.status, 409);
+
+  const linkedFeeOperation = await request(
+    auth,
+    `/investments/${existingMovementPortfolio.id}/operations`,
+    {
+      method: 'POST',
+      body: {
+        kind: 'fee',
+        amount: '10.00',
+        operationDate: feeDate,
+        ledgerTransactionId: feeMovement.id,
+      },
+      key: 'investment-existing-fee-operation-001',
+    },
+  );
+  assert.equal(linkedFeeOperation.status, 201);
+  assert.equal((await readJson(linkedFeeOperation)).ledgerTransactionId, feeMovement.id);
+  assert.equal(
+    await FinanceTransaction.countDocuments({
+      tenantId: tenant._id,
+      accountId: existingMovementCashAccount.id,
+    }),
+    ledgerCountBeforeLink,
+  );
+  assert.ok(
+    await FinanceTransaction.findOne({
+      tenantId: tenant._id,
+      _id: dividendMovement.id,
+      investmentOperationId: { $exists: true },
+    }),
+  );
+  assert.ok(
+    await FinanceTransaction.findOne({
+      tenantId: tenant._id,
+      _id: feeMovement.id,
+      investmentOperationId: { $exists: true },
+    }),
+  );
+  const finalMovements = await readJson(
+    await request(
+      auth,
+      `/investments/${existingMovementPortfolio.id}/unlinked-movements`,
+    ),
+  );
+  assert.equal(finalMovements.transactions.length, 0);
+  const investmentsAfterExistingMovementLink = await readJson(
+    await request(auth, '/investments'),
+  );
+  assert.equal(
+    investmentsAfterExistingMovementLink.portfolios.find(
+      ({ id }) => id === existingMovementPortfolio.id,
+    )
+      .cashBalanceMinor,
+    0,
   );
 });
 
@@ -1757,9 +2341,19 @@ test('analytics APIs reuse tenant Finance data, keep simulations isolated, and e
   });
   assert.equal(invalidForecast.status, 400);
 
+  const investmentCashAccount = await createBrokerCashAccount(ownerAuth, {
+    name: 'Analytics synthetic broker cash',
+    currency: 'EUR',
+    openingDate: from,
+    key: 'analytics-investment-cash-001',
+  });
   const portfolioResponse = await request(ownerAuth, '/investments', {
     method: 'POST',
-    body: { name: '=HYPERLINK("https://example.test")', currency: 'EUR' },
+    body: {
+      name: '=HYPERLINK("https://example.test")',
+      currency: 'EUR',
+      cashAccountId: investmentCashAccount.id,
+    },
     key: 'analytics-csv-portfolio-001',
   });
   assert.equal(portfolioResponse.status, 201);
@@ -1905,42 +2499,35 @@ test('P07 cash, budget, balance sheet and investment values reconcile without do
   assert.equal(initialEuroAnalytics.actual.expenseMinor, 70_000);
   assert.equal(initialEuroAnalytics.operatingSurplusMinor, 130_000);
 
-  // Model the synthetic bank-synchronized cash debit to the external broker.
-  await FinanceTransaction.create({
-    tenantId: tenant._id,
-    accountId: firstAccount.id,
-    amountMinor: -100_000,
+  const brokerCashAccount = await createBrokerCashAccount(auth, {
+    name: 'Acceptance broker cash',
     currency: 'EUR',
-    direction: 'decrease',
-    bookingDate: asOf,
-    description: 'Synthetic transfer to brokerage',
-    cashflowKind: null,
-    cashflowMinor: 0,
-    status: 'booked',
-    origin: 'bank_sync',
-    provider: 'synthetic-bank',
-    sourceReference: { syncRunId: 'p07-acceptance-sync-001' },
-    createdBy: owner._id,
-    updatedBy: owner._id,
+    openingDate: asOf,
+    key: 'p07-acceptance-broker-cash-001',
   });
-
   const portfolio = await readJson(
     await request(auth, '/investments', {
       method: 'POST',
-      body: { name: 'Acceptance brokerage', currency: 'EUR' },
+      body: {
+        name: 'Acceptance brokerage',
+        currency: 'EUR',
+        cashAccountId: brokerCashAccount.id,
+      },
       key: 'p07-acceptance-portfolio-001',
     }),
   );
-  const contribution = await request(
-    auth,
-    `/investments/${portfolio.id}/operations`,
-    {
-      method: 'POST',
-      body: { kind: 'contribution', operationDate: asOf, amount: '1000.00' },
-      key: 'p07-acceptance-contribution-001',
+  const brokerTransfer = await request(auth, '/transfers', {
+    method: 'POST',
+    body: {
+      sourceAccountId: firstAccount.id,
+      destinationAccountId: brokerCashAccount.id,
+      sourceAmount: '1000.00',
+      destinationAmount: '1000.00',
+      bookingDate: asOf,
     },
-  );
-  assert.equal(contribution.status, 201);
+    key: 'p07-acceptance-contribution-transfer-001',
+  });
+  assert.equal(brokerTransfer.status, 201);
   const purchase = await request(
     auth,
     `/investments/${portfolio.id}/operations`,
@@ -1991,6 +2578,9 @@ test('P07 cash, budget, balance sheet and investment values reconcile without do
       symbol: 'SYN',
       instrumentName: 'Synthetic holding',
       quantityAtoms: 1_000_000_000,
+      costBasisMinor: 100_000,
+      averageCostMinorPerUnit: 10_000,
+      realizedProfitLossMinor: 0,
     },
   ]);
   const finalNetWorth = await readJson(
@@ -2014,9 +2604,10 @@ test('P07 cash, budget, balance sheet and investment values reconcile without do
   assert.equal(
     await FinanceTransaction.countDocuments({
       tenantId: tenant._id,
-      description: 'Synthetic transfer to brokerage',
+      accountId: brokerCashAccount.id,
+      investmentOperationId: { $exists: true },
     }),
-    1,
+    2,
   );
 });
 

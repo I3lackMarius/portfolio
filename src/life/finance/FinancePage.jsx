@@ -945,8 +945,11 @@ const FinancePage = () => {
       )}
       {activeView === "investments" && (
         <FinanceInvestmentsPanel
+          accountBalances={selectedSummary?.accounts ?? []}
+          accounts={accounts}
           isOwner={isOwner}
           key={selectedTenantId}
+          onDataChanged={reload}
           tenantId={selectedTenantId}
         />
       )}

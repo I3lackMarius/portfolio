@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import FinanceInvestmentOperation from '../models/financeInvestmentOperationSchema.js';
 import FinanceInvestmentPortfolio from '../models/financeInvestmentPortfolioSchema.js';
 import FinanceInvestmentValuation from '../models/financeInvestmentValuationSchema.js';
+import FinanceInvestmentContributionPlan from '../models/financeInvestmentContributionPlanSchema.js';
 import { requireTenantId } from '../financeErrors.js';
 
 const withSession = (query, session) =>
@@ -43,6 +44,16 @@ export const financeInvestmentRepository = {
     );
   },
 
+  findPortfolioByCashAccountId(tenantId, cashAccountId, { session } = {}) {
+    return withSession(
+      FinanceInvestmentPortfolio.findOne({
+        tenantId: tenantObjectId(tenantId),
+        cashAccountId,
+      }),
+      session,
+    );
+  },
+
   findPortfolioByIdempotencyKey(tenantId, keyHash, { session } = {}) {
     return withSession(
       FinanceInvestmentPortfolio.findOne({
@@ -58,6 +69,39 @@ export const financeInvestmentRepository = {
       FinanceInvestmentOperation.findOne({
         tenantId: tenantObjectId(tenantId),
         idempotencyKeyHash: keyHash,
+      }),
+      session,
+    );
+  },
+
+  findOperationByTenantAndPortfolioAndId(
+    tenantId,
+    portfolioId,
+    operationId,
+    { session } = {},
+  ) {
+    if (!mongoose.isValidObjectId(operationId)) return Promise.resolve(null);
+    return withSession(
+      FinanceInvestmentOperation.findOne({
+        _id: operationId,
+        tenantId: tenantObjectId(tenantId),
+        portfolioId,
+      }),
+      session,
+    );
+  },
+
+  findCorrectionByOperationId(
+    tenantId,
+    portfolioId,
+    operationId,
+    { session } = {},
+  ) {
+    return withSession(
+      FinanceInvestmentOperation.findOne({
+        tenantId: tenantObjectId(tenantId),
+        portfolioId,
+        correctsOperationId: operationId,
       }),
       session,
     );
@@ -147,6 +191,49 @@ export const financeInvestmentRepository = {
         portfolioId,
         valuationDate: { $lte: asOf },
       }).sort({ valuationDate: 1, _id: 1 }),
+      session,
+    );
+  },
+
+  findContributionPlan(tenantId, portfolioId, { session } = {}) {
+    return withSession(
+      FinanceInvestmentContributionPlan.findOne({
+        tenantId: tenantObjectId(tenantId),
+        portfolioId,
+      }),
+      session,
+    );
+  },
+
+  createContributionPlan(data, session) {
+    tenantObjectId(data.tenantId);
+    return FinanceInvestmentContributionPlan.create([data], { session }).then(
+      ([plan]) => plan,
+    );
+  },
+
+  updateContributionPlan(
+    tenantId,
+    portfolioId,
+    expectedRevision,
+    update,
+    session,
+  ) {
+    const { unset, ...fields } = update;
+    return withSession(
+      FinanceInvestmentContributionPlan.findOneAndUpdate(
+        {
+          tenantId: tenantObjectId(tenantId),
+          portfolioId,
+          revision: expectedRevision,
+        },
+        {
+          $set: fields,
+          ...(unset ? { $unset: unset } : {}),
+          $inc: { revision: 1 },
+        },
+        { new: true, runValidators: true, session },
+      ),
       session,
     );
   },

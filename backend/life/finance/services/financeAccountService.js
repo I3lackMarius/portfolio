@@ -1,6 +1,7 @@
 import { parseDecimalMoney } from '../domain/money.js';
 import { financeAccountRepository } from '../repositories/financeAccountRepository.js';
 import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
+import { financeInvestmentRepository } from '../repositories/financeInvestmentRepository.js';
 import {
   FinanceError,
   assertAllowedKeys,
@@ -229,6 +230,16 @@ export const financeAccountService = {
         { session },
       );
       if (!current) throw financeError(404, 'FINANCE_ACCOUNT_NOT_FOUND');
+      if (
+        update.status === 'archived' &&
+        (await financeInvestmentRepository.findPortfolioByCashAccountId(
+          tenantId,
+          accountId,
+          { session },
+        ))
+      ) {
+        throw financeError(409, 'FINANCE_INVESTMENT_CASH_ACCOUNT_LOCKED');
+      }
       if (current.updatedAt.getTime() !== account.updatedAt.getTime()) {
         throw financeError(409, 'FINANCE_ACCOUNT_CHANGED');
       }

@@ -96,12 +96,28 @@ router.patch(
   controller.updateInvestmentPortfolio,
 );
 router.get(
+  '/investments/:portfolioId/unlinked-movements',
+  controller.listInvestmentUnlinkedMovements,
+);
+router.get(
   '/investments/:portfolioId/operations',
   controller.listInvestmentOperations,
 );
 router.post(
   '/investments/:portfolioId/operations',
   controller.createInvestmentOperation,
+);
+router.post(
+  '/investments/:portfolioId/operations/:operationId/correct',
+  controller.correctInvestmentOperation,
+);
+router.get(
+  '/investments/:portfolioId/contribution-plan',
+  controller.getInvestmentContributionPlan,
+);
+router.put(
+  '/investments/:portfolioId/contribution-plan',
+  controller.saveInvestmentContributionPlan,
 );
 router.post(
   '/investments/:portfolioId/valuations',

@@ -43,6 +43,10 @@ const financeTransferSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: 'FinanceTransaction',
     },
+    investmentOperationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'FinanceInvestmentOperation',
+    },
     status: {
       type: String,
       enum: ['completed', 'reversed'],

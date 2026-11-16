@@ -16,6 +16,41 @@ const toSafeInteger = (value) => {
   return Number(value);
 };
 
+const getOperationOrder = (operation) => ({
+  createdAt: operation.timelineCreatedAt ?? operation.createdAt,
+  id: operation.timelineOrderId ?? operation._id,
+});
+
+export const getEffectiveInvestmentOperations = (operations, asOf) => {
+  const applicable = operations.filter(
+    (operation) =>
+      (!asOf || operation.operationDate <= asOf) &&
+      (!operation.correctsOperationId ||
+        !asOf ||
+        operation.correctionDate <= asOf),
+  );
+  const superseded = new Set(
+    applicable
+      .filter((operation) => operation.correctsOperationId)
+      .map((operation) => String(operation.correctsOperationId)),
+  );
+  return applicable
+    .filter((operation) => !superseded.has(String(operation._id)))
+    .sort((left, right) => {
+      const dateOrder = left.operationDate.localeCompare(right.operationDate);
+      if (dateOrder !== 0) return dateOrder;
+      const leftOrder = getOperationOrder(left);
+      const rightOrder = getOperationOrder(right);
+      const createdOrder =
+        new Date(leftOrder.createdAt ?? 0).getTime() -
+        new Date(rightOrder.createdAt ?? 0).getTime();
+      if (createdOrder !== 0) return createdOrder;
+      return String(leftOrder.id ?? '').localeCompare(
+        String(rightOrder.id ?? ''),
+      );
+    });
+};
+
 export const parseInvestmentQuantity = (value) => {
   if (typeof value !== 'string' || value.length > 64) {
     throw new InvestmentDomainError('FINANCE_INVESTMENT_QUANTITY_INVALID');
@@ -69,20 +104,46 @@ export const calculateTradeGrossMinor = (quantityAtoms, unitPriceMinor) => {
 export const calculateInvestmentSnapshot = (operations) => {
   let cash = 0n;
   let netContributions = 0n;
+  let realizedProfitLoss = 0n;
   const positions = new Map();
   for (const operation of operations) {
     cash += BigInt(operation.cashDeltaMinor);
     netContributions += BigInt(operation.netContributionMinor);
-    if (operation.kind === 'buy' || operation.kind === 'sell') {
+    if (
+      ['buy', 'sell', 'opening_position'].includes(operation.kind)
+    ) {
       const current = positions.get(operation.symbol) ?? {
         symbol: operation.symbol,
         instrumentName: operation.instrumentName,
         quantity: 0n,
+        costBasis: 0n,
+        realizedProfitLoss: 0n,
       };
-      current.quantity +=
-        operation.kind === 'buy'
-          ? BigInt(operation.quantityAtoms)
-          : -BigInt(operation.quantityAtoms);
+      const quantity = BigInt(operation.quantityAtoms);
+      if (operation.kind === 'buy') {
+        current.quantity += quantity;
+        current.costBasis +=
+          BigInt(operation.grossAmountMinor) + BigInt(operation.feesMinor);
+      } else if (operation.kind === 'opening_position') {
+        current.quantity += quantity;
+        current.costBasis += BigInt(operation.costBasisMinor);
+      } else {
+        if (quantity > current.quantity) {
+          throw new InvestmentDomainError(
+            'FINANCE_INVESTMENT_HOLDING_NEGATIVE',
+          );
+        }
+        const basisReleased =
+          quantity === current.quantity
+            ? current.costBasis
+            : (current.costBasis * quantity + current.quantity / 2n) /
+              current.quantity;
+        current.quantity -= quantity;
+        current.costBasis -= basisReleased;
+        const saleProfitLoss = BigInt(operation.cashDeltaMinor) - basisReleased;
+        current.realizedProfitLoss += saleProfitLoss;
+        realizedProfitLoss += saleProfitLoss;
+      }
       positions.set(operation.symbol, current);
     }
   }
@@ -90,7 +151,7 @@ export const calculateInvestmentSnapshot = (operations) => {
     throw new InvestmentDomainError('FINANCE_INVESTMENT_CASH_NEGATIVE');
   }
   for (const position of positions.values()) {
-    if (position.quantity < 0n) {
+    if (position.quantity < 0n || position.costBasis < 0n) {
       throw new InvestmentDomainError('FINANCE_INVESTMENT_HOLDING_NEGATIVE');
     }
   }
@@ -99,12 +160,18 @@ export const calculateInvestmentSnapshot = (operations) => {
     netContributionsMinor: toSafeInteger(netContributions),
     positions: [...positions.values()]
       .filter(({ quantity }) => quantity > 0n)
-      .map(({ symbol, instrumentName, quantity }) => ({
+      .map(({ symbol, instrumentName, quantity, costBasis, realizedProfitLoss }) => ({
         symbol,
         instrumentName,
         quantityAtoms: toSafeInteger(quantity),
+        costBasisMinor: toSafeInteger(costBasis),
+        averageCostMinorPerUnit: toSafeInteger(
+          (costBasis * INVESTMENT_QUANTITY_SCALE + quantity / 2n) / quantity,
+        ),
+        realizedProfitLossMinor: toSafeInteger(realizedProfitLoss),
       }))
       .sort((left, right) => left.symbol.localeCompare(right.symbol)),
+    realizedProfitLossMinor: toSafeInteger(realizedProfitLoss),
   };
 };
 
@@ -112,11 +179,15 @@ export const assertInvestmentTimeline = (operations) => {
   const ordered = [...operations].sort((left, right) => {
     const dateOrder = left.operationDate.localeCompare(right.operationDate);
     if (dateOrder !== 0) return dateOrder;
+    const leftOrder = getOperationOrder(left);
+    const rightOrder = getOperationOrder(right);
     const createdOrder =
-      new Date(left.createdAt ?? 0).getTime() -
-      new Date(right.createdAt ?? 0).getTime();
+      new Date(leftOrder.createdAt ?? 0).getTime() -
+      new Date(rightOrder.createdAt ?? 0).getTime();
     if (createdOrder !== 0) return createdOrder;
-    return String(left._id ?? '').localeCompare(String(right._id ?? ''));
+    return String(leftOrder.id ?? '').localeCompare(
+      String(rightOrder.id ?? ''),
+    );
   });
   let cash = 0n;
   const positions = new Map();
@@ -125,14 +196,16 @@ export const assertInvestmentTimeline = (operations) => {
     if (cash < 0n) {
       throw new InvestmentDomainError('FINANCE_INVESTMENT_CASH_NEGATIVE');
     }
-    if (operation.kind === 'buy' || operation.kind === 'sell') {
+    if (
+      ['buy', 'sell', 'opening_position'].includes(operation.kind)
+    ) {
       const current =
         positions.get(operation.symbol) ?? 0n;
       const next =
         current +
-        (operation.kind === 'buy'
-          ? BigInt(operation.quantityAtoms)
-          : -BigInt(operation.quantityAtoms));
+        (operation.kind === 'sell'
+          ? -BigInt(operation.quantityAtoms)
+          : BigInt(operation.quantityAtoms));
       if (next < 0n) {
         throw new InvestmentDomainError('FINANCE_INVESTMENT_HOLDING_NEGATIVE');
       }

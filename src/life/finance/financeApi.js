@@ -95,6 +95,15 @@ export const financeApi = {
       .then(({ data }) => data);
   },
 
+  listAccounts(tenantId, { signal } = {}) {
+    return api
+      .get("/life/v1/finance/accounts", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, includeArchived: true },
+      })
+      .then(({ data }) => data);
+  },
+
   getAnalyticsSummary(tenantId, { period, from, to, asOf, signal }) {
     return api
       .get("/life/v1/finance/analytics/summary", {
@@ -155,6 +164,18 @@ export const financeApi = {
       .then(({ data }) => data);
   },
 
+  listInvestmentUnlinkedMovements(tenantId, portfolioId, { signal } = {}) {
+    return api
+      .get(
+        `/life/v1/finance/investments/${portfolioId}/unlinked-movements`,
+        {
+          ...tenantConfig(tenantId, signal),
+          params: { tenantId },
+        },
+      )
+      .then(({ data }) => data);
+  },
+
   createInvestmentPortfolio(tenantId, payload, idempotencyKey) {
     return api
       .post(
@@ -184,6 +205,44 @@ export const financeApi = {
         `/life/v1/finance/investments/${portfolioId}/operations`,
         payload,
         idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  correctInvestmentOperation(
+    tenantId,
+    portfolioId,
+    operationId,
+    payload,
+    idempotencyKey,
+  ) {
+    return api
+      .post(
+        `/life/v1/finance/investments/${portfolioId}/operations/${operationId}/correct`,
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  getInvestmentContributionPlan(tenantId, portfolioId, { asOf, signal } = {}) {
+    return api
+      .get(
+        `/life/v1/finance/investments/${portfolioId}/contribution-plan`,
+        {
+          ...tenantConfig(tenantId, signal),
+          params: { tenantId, ...(asOf ? { asOf } : {}) },
+        },
+      )
+      .then(({ data }) => data);
+  },
+
+  saveInvestmentContributionPlan(tenantId, portfolioId, payload) {
+    return api
+      .put(
+        `/life/v1/finance/investments/${portfolioId}/contribution-plan`,
+        payload,
+        { params: { tenantId } },
       )
       .then(({ data }) => data);
   },

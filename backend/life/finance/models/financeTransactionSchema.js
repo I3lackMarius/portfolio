@@ -80,6 +80,10 @@ const financeTransactionSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: 'FinanceMortgagePayment',
     },
+    investmentOperationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'FinanceInvestmentOperation',
+    },
     reversalOfTransactionId: {
       type: Schema.Types.ObjectId,
       ref: 'FinanceTransaction',
@@ -202,6 +206,7 @@ financeTransactionSchema.pre(
 
     const isTransfer = Boolean(this.transferRole);
     const isMortgagePayment = Boolean(this.mortgagePaymentId);
+    const isInvestmentOperation = Boolean(this.investmentOperationId);
     const isFeeTransfer = ['fee', 'reversal_fee'].includes(this.transferRole);
     const isIncludedFeeLeg = ['source', 'reversal_source'].includes(
       this.transferRole,
@@ -270,6 +275,7 @@ financeTransactionSchema.pre(
       !isTransfer &&
       !this.reversalOfTransactionId &&
       !this.cashflowKind &&
+      !isInvestmentOperation &&
       this.origin !== 'bank_sync'
     ) {
       this.invalidate('cashflowKind', 'Manual movements require an income or expense type.');
@@ -286,6 +292,7 @@ financeTransactionSchema.pre(
     }
     if (isMortgagePayment && (
       isTransfer ||
+      isInvestmentOperation ||
       this.amountMinor >= 0 ||
       this.cashflowKind !== 'expense' ||
       this.cashflowMinor < 0 ||
@@ -294,6 +301,12 @@ financeTransactionSchema.pre(
       this.invalidate(
         'mortgagePaymentId',
         'Linked mortgage payments must be expense debits with principal excluded from cash flow.',
+      );
+    }
+    if (isInvestmentOperation && !this.cashflowKind && this.cashflowMinor !== 0) {
+      this.invalidate(
+        'cashflowMinor',
+        'Investment movements without a cash-flow classification must have zero cash flow.',
       );
     }
     if (!isTransfer && !this.reversalOfTransactionId && this.cashflowKind) {
@@ -406,6 +419,13 @@ financeTransactionSchema.index(
   {
     unique: true,
     partialFilterExpression: { mortgagePaymentId: { $type: 'objectId' } },
+  },
+);
+financeTransactionSchema.index(
+  { tenantId: 1, investmentOperationId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { investmentOperationId: { $type: 'objectId' } },
   },
 );
 financeTransactionSchema.index(

@@ -8,7 +8,7 @@ import {
   parseInvestmentQuantity,
 } from '../domain/investments.js';
 import { parseDecimalMoney } from '../domain/money.js';
-import { financeError } from '../financeErrors.js';
+import { financeError, requireObjectId } from '../financeErrors.js';
 import {
   requireDateOnly,
   requireEnum,
@@ -69,7 +69,11 @@ export const parseInvestmentPortfolioInput = (body) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw financeError(400, 'FINANCE_VALIDATION_FAILED');
   }
-  if (Object.keys(body).some((key) => !['name', 'currency'].includes(key))) {
+  if (
+    Object.keys(body).some(
+      (key) => !['name', 'currency', 'cashAccountId'].includes(key),
+    )
+  ) {
     throw financeError(400, 'FINANCE_VALIDATION_FAILED');
   }
   return {
@@ -78,6 +82,7 @@ export const parseInvestmentPortfolioInput = (body) => {
       code: 'FINANCE_VALIDATION_FAILED',
     }),
     currency: requirePlanningCurrency(body.currency),
+    cashAccountId: requireObjectId(body.cashAccountId),
   };
 };
 
@@ -91,6 +96,8 @@ export const parseInvestmentOperationInput = (body, currency) => {
     'unitPrice',
     'fees',
     'amount',
+    'costBasis',
+    'ledgerTransactionId',
     'note',
   ];
   if (
@@ -104,6 +111,7 @@ export const parseInvestmentOperationInput = (body, currency) => {
   const kind = requireEnum(body.kind, [
     'buy',
     'sell',
+    'opening_position',
     'contribution',
     'withdrawal',
     'dividend',
@@ -111,8 +119,12 @@ export const parseInvestmentOperationInput = (body, currency) => {
   ]);
   const date = operationDate(body.operationDate);
   const note = parseBalanceSheetNote(body.note);
+  const ledgerTransactionId =
+    body.ledgerTransactionId === undefined
+      ? undefined
+      : requireObjectId(body.ledgerTransactionId);
 
-  if (kind === 'buy' || kind === 'sell') {
+  if (['buy', 'sell', 'opening_position'].includes(kind)) {
     if (
       Object.keys(body).some(
         (key) =>
@@ -124,6 +136,8 @@ export const parseInvestmentOperationInput = (body, currency) => {
             'quantity',
             'unitPrice',
             'fees',
+            'costBasis',
+            'ledgerTransactionId',
             'note',
           ].includes(key),
       )
@@ -144,6 +158,24 @@ export const parseInvestmentOperationInput = (body, currency) => {
       code: 'FINANCE_VALIDATION_FAILED',
     });
     const quantityAtoms = parseQuantity(body.quantity);
+    if (kind === 'opening_position') {
+      if (ledgerTransactionId) {
+        throw financeError(400, 'FINANCE_VALIDATION_FAILED');
+      }
+      const costBasisMinor = positiveMoney(body.costBasis, currency);
+      return {
+        kind,
+        operationDate: date,
+        symbol,
+        instrumentName,
+        quantityAtoms,
+        costBasisMinor,
+        cashDeltaMinor: 0,
+        netContributionMinor: costBasisMinor,
+        feesMinor: 0,
+        ...(note ? { note } : {}),
+      };
+    }
     const unitPriceMinor = positiveMoney(body.unitPrice, currency);
     const feesMinor =
       body.fees === undefined || body.fees === ''
@@ -165,6 +197,9 @@ export const parseInvestmentOperationInput = (body, currency) => {
       feesMinor,
       cashDeltaMinor,
       netContributionMinor: 0,
+      ...(ledgerTransactionId
+        ? { ledgerTransactionId: String(ledgerTransactionId) }
+        : {}),
       ...(note ? { note } : {}),
     };
   }
@@ -172,7 +207,13 @@ export const parseInvestmentOperationInput = (body, currency) => {
   if (
     Object.keys(body).some(
       (key) =>
-        !['kind', 'operationDate', 'amount', 'note'].includes(key),
+        ![
+          'kind',
+          'operationDate',
+          'amount',
+          'ledgerTransactionId',
+          'note',
+        ].includes(key),
     )
   ) {
     throw financeError(400, 'FINANCE_VALIDATION_FAILED');
@@ -188,6 +229,9 @@ export const parseInvestmentOperationInput = (body, currency) => {
     amountMinor,
     feesMinor: 0,
     cashDeltaMinor,
+    ...(ledgerTransactionId
+      ? { ledgerTransactionId: String(ledgerTransactionId) }
+      : {}),
     netContributionMinor:
       kind === 'contribution'
         ? amountMinor
@@ -235,6 +279,9 @@ export const serializeInvestmentPortfolio = (portfolio) => ({
   currency: portfolio.currency,
   status: portfolio.status,
   revision: portfolio.revision,
+  ...(portfolio.cashAccountId
+    ? { cashAccountId: String(portfolio.cashAccountId) }
+    : {}),
   ...(portfolio.archivedAt
     ? { archivedAt: portfolio.archivedAt.toISOString() }
     : {}),
@@ -261,11 +308,23 @@ export const serializeInvestmentOperation = (operation, currency) => ({
   ...(operation.grossAmountMinor !== undefined
     ? { grossAmountMinor: operation.grossAmountMinor }
     : {}),
+  ...(operation.costBasisMinor !== undefined
+    ? { costBasisMinor: operation.costBasisMinor }
+    : {}),
   ...(operation.feesMinor > 0 ? { feesMinor: operation.feesMinor } : {}),
   ...(operation.amountMinor !== undefined
     ? { amountMinor: operation.amountMinor }
     : {}),
   cashDeltaMinor: operation.cashDeltaMinor,
+  ...(operation.ledgerTransactionId
+    ? { ledgerTransactionId: String(operation.ledgerTransactionId) }
+    : {}),
+  ...(operation.linkedTransferId
+    ? { linkedTransferId: String(operation.linkedTransferId) }
+    : {}),
+  ...(operation.correctsOperationId
+    ? { correctsOperationId: String(operation.correctsOperationId) }
+    : {}),
   note: operation.note ?? '',
 });
 

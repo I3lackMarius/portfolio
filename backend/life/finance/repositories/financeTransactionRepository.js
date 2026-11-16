@@ -232,6 +232,7 @@ export const financeTransactionRepository = {
         tenantId: tenant,
         status: 'booked',
         bookingDate: { $gte: from, $lte: to },
+        investmentOperationId: { $exists: false },
         ...(accountId ? { accountId } : {}),
       })
         .sort({ bookingDate: 1, _id: 1 })
@@ -257,6 +258,7 @@ export const financeTransactionRepository = {
         tenantId: tenant,
         status: 'booked',
         __v: expectedVersion,
+        investmentOperationId: { $exists: false },
       },
       {
         $set: { categoryId, categoryOrigin, cashflowKind, cashflowMinor },
@@ -294,6 +296,60 @@ export const financeTransactionRepository = {
           cashflowMinor,
           updatedBy,
         },
+        $inc: { __v: 1 },
+      },
+      { new: true, runValidators: true, session },
+    );
+  },
+
+  updateInvestmentOperationForTenant({
+    tenantId,
+    transactionId,
+    expectedVersion,
+    investmentOperationId,
+    cashflowKind,
+    cashflowMinor,
+    categoryId,
+    preserveClassification = false,
+    allowTransfer = false,
+    allowReversal = false,
+    updatedBy,
+    session,
+  }) {
+    const tenant = requireTenantId(tenantId);
+    const update = {
+      investmentOperationId,
+      updatedBy,
+    };
+    if (!preserveClassification) {
+      update.cashflowKind = cashflowKind ?? null;
+      update.cashflowMinor = cashflowMinor ?? 0;
+      if (categoryId) {
+        update.categoryId = categoryId;
+        update.categoryOrigin = 'manual';
+      } else {
+        update.categoryId = null;
+        update.categoryOrigin = null;
+      }
+    }
+    return FinanceTransaction.findOneAndUpdate(
+      {
+        _id: transactionId,
+        tenantId: tenant,
+        status: 'booked',
+        __v: expectedVersion,
+        investmentOperationId: { $exists: false },
+        mortgagePaymentId: { $exists: false },
+        ...(!allowTransfer ? { transferId: { $exists: false } } : {}),
+        ...(!allowReversal
+          ? {
+              reversalOfTransactionId: { $exists: false },
+              correctedFromTransactionId: { $exists: false },
+            }
+          : {}),
+      },
+      {
+        $set: update,
         $inc: { __v: 1 },
       },
       { new: true, runValidators: true, session },
@@ -348,9 +404,15 @@ export const financeTransactionRepository = {
     });
   },
 
-  findBookedForAccountAfter(tenantId, accountId, fromDate, toDate) {
+  findBookedForAccountAfter(
+    tenantId,
+    accountId,
+    fromDate,
+    toDate,
+    { session } = {},
+  ) {
     const tenant = requireTenantId(tenantId);
-    return FinanceTransaction.find({
+    const query = FinanceTransaction.find({
       tenantId: tenant,
       accountId,
       status: { $in: ['booked', 'reversed'] },
@@ -360,8 +422,27 @@ export const financeTransactionRepository = {
       },
     })
       .select('amountMinor')
-      .lean()
-      .cursor();
+      .lean();
+    return (session ? query.session(session) : query).cursor();
+  },
+
+  listUnlinkedInvestmentMovements(tenantId, accountId, { session } = {}) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.find({
+        tenantId: tenant,
+        accountId,
+        status: 'booked',
+        investmentOperationId: { $exists: false },
+        transferId: { $exists: false },
+        mortgagePaymentId: { $exists: false },
+        reversalOfTransactionId: { $exists: false },
+        correctedFromTransactionId: { $exists: false },
+      })
+        .sort({ bookingDate: -1, _id: -1 })
+        .limit(100),
+      session,
+    );
   },
 
   findCashflowByTenant(tenantId, { from, to }) {

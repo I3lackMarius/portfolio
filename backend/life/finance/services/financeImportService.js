@@ -14,6 +14,7 @@ import { financeAccountRepository } from '../repositories/financeAccountReposito
 import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
 import { financeImportRepository } from '../repositories/financeImportRepository.js';
 import { financeTransactionRepository } from '../repositories/financeTransactionRepository.js';
+import { financeInvestmentRepository } from '../repositories/financeInvestmentRepository.js';
 import { IMPORT_LIMITS } from '../import/limits.js';
 import { detectAndParseImportFile } from '../import/fileDetection.js';
 import { normalizeImportRows, validateImportMapping } from '../import/normalizer.js';
@@ -198,6 +199,14 @@ export const financeImportService = {
     if (!account || account.status !== 'active') {
       throw financeError(404, 'FINANCE_ACTIVE_ACCOUNT_NOT_FOUND');
     }
+    if (
+      await financeInvestmentRepository.findPortfolioByCashAccountId(
+        tenantId,
+        account._id,
+      )
+    ) {
+      throw financeError(409, 'FINANCE_INVESTMENT_LEDGER_OPERATION_REQUIRED');
+    }
 
     const delimiter =
       req.body?.delimiter === undefined || req.body.delimiter === 'auto'
@@ -299,6 +308,15 @@ export const financeImportService = {
       );
       if (!account || account.status !== 'active') {
         throw financeError(404, 'FINANCE_ACTIVE_ACCOUNT_NOT_FOUND');
+      }
+      if (
+        await financeInvestmentRepository.findPortfolioByCashAccountId(
+          tenantId,
+          account._id,
+          { session },
+        )
+      ) {
+        throw financeError(409, 'FINANCE_INVESTMENT_LEDGER_OPERATION_REQUIRED');
       }
       const rows = await financeImportRepository.findRowsByTenantAndBatch(
         tenantId,

@@ -9,6 +9,7 @@ import { financeAccountRepository } from '../repositories/financeAccountReposito
 import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
 import { financeCategoryRepository } from '../repositories/financeCategoryRepository.js';
 import { financeTransactionRepository } from '../repositories/financeTransactionRepository.js';
+import { financeInvestmentRepository } from '../repositories/financeInvestmentRepository.js';
 import {
   assertSameIdempotentRequest,
   hashIdempotencyKey,
@@ -400,6 +401,15 @@ export const financeTransactionService = {
         if (!currentAccount || currentAccount.status !== 'active') {
           throw financeError(404, 'FINANCE_ACTIVE_ACCOUNT_NOT_FOUND');
         }
+        if (
+          await financeInvestmentRepository.findPortfolioByCashAccountId(
+            tenantId,
+            accountId,
+            { session },
+          )
+        ) {
+          throw financeError(409, 'FINANCE_INVESTMENT_LEDGER_OPERATION_REQUIRED');
+        }
         const accountForLedger =
           await financeAccountRepository.bumpLedgerRevision(
             tenantId,
@@ -492,6 +502,9 @@ export const financeTransactionService = {
     if (original?.mortgagePaymentId) {
       throw financeError(409, 'FINANCE_MORTGAGE_PAYMENT_LOCKED');
     }
+    if (original?.investmentOperationId) {
+      throw financeError(409, 'FINANCE_INVESTMENT_OPERATION_LOCKED');
+    }
     if (!original) throw financeError(404, 'FINANCE_TRANSACTION_NOT_FOUND');
     const bookingDate = req.body?.bookingDate
       ? requireDateOnly(req.body.bookingDate, 'bookingDate')
@@ -528,6 +541,9 @@ export const financeTransactionService = {
         }
         if (current.mortgagePaymentId) {
           throw financeError(409, 'FINANCE_MORTGAGE_PAYMENT_LOCKED');
+        }
+        if (current.investmentOperationId) {
+          throw financeError(409, 'FINANCE_INVESTMENT_OPERATION_LOCKED');
         }
         const ledgerAccount = await financeAccountRepository.bumpLedgerRevision(
           tenantId,
@@ -609,6 +625,9 @@ export const financeTransactionService = {
     if (original?.mortgagePaymentId) {
       throw financeError(409, 'FINANCE_MORTGAGE_PAYMENT_LOCKED');
     }
+    if (original?.investmentOperationId) {
+      throw financeError(409, 'FINANCE_INVESTMENT_OPERATION_LOCKED');
+    }
     if (!original) throw financeError(404, 'FINANCE_TRANSACTION_NOT_FOUND');
     const input = parseManualInput(
       { ...req.body, accountId: String(original.accountId) },
@@ -668,6 +687,7 @@ export const financeTransactionService = {
           current.status !== 'booked' ||
           current.transferId ||
           current.mortgagePaymentId
+          || current.investmentOperationId
         ) {
           throw financeError(409, 'FINANCE_TRANSACTION_NOT_CORRECTABLE');
         }
