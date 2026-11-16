@@ -4,6 +4,8 @@ export { default as FinanceAssetValuation } from './financeAssetValuationSchema.
 export { default as FinanceAudit } from './financeAuditSchema.js';
 export { default as FinanceBudget } from './financeBudgetSchema.js';
 export { default as FinanceCategory } from './financeCategorySchema.js';
+export { default as FinanceCategoryRule } from './financeCategoryRuleSchema.js';
+export { default as FinanceCategoryRulePreview } from './financeCategoryRulePreviewSchema.js';
 export { default as FinanceImportBatch } from './financeImportBatchSchema.js';
 export { default as FinanceImportRow } from './financeImportRowSchema.js';
 export { default as FinanceInvestmentOperation } from './financeInvestmentOperationSchema.js';

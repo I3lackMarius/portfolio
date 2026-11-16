@@ -26,6 +26,7 @@ import {
 import { loadEnableBankingConfiguration } from './configuration.js';
 import { normalizeBankBalances, normalizeBankTransaction } from './bankSyncNormalizer.js';
 import { runFinanceTransaction } from '../services/transactionRunner.js';
+import { categorizeFinanceMovement } from '../services/categoryRuleApplicator.js';
 
 const PROVIDER = 'enable_banking';
 const MAX_RANGE_DAYS = 366;
@@ -533,6 +534,17 @@ export const createFinanceBankSyncService = ({
       description: item.transaction.description,
       counterparty: item.transaction.counterparty ?? '',
     });
+    const classified = await categorizeFinanceMovement(
+      tenantId,
+      {
+        ...item.transaction,
+        accountId: String(account._id),
+        origin: 'bank_sync',
+        cashflowKind: null,
+        cashflowMinor: 0,
+      },
+      { session },
+    );
     return transactionRepository.create(
       {
         tenantId,
@@ -548,8 +560,14 @@ export const createFinanceBankSyncService = ({
         ...(item.transaction.counterparty
           ? { counterparty: item.transaction.counterparty }
           : {}),
-        cashflowKind: null,
-        cashflowMinor: 0,
+        ...(classified.movement.categoryId
+          ? { categoryId: classified.movement.categoryId }
+          : {}),
+        ...(classified.movement.categoryOrigin
+          ? { categoryOrigin: classified.movement.categoryOrigin }
+          : {}),
+        cashflowKind: classified.movement.cashflowKind ?? null,
+        cashflowMinor: classified.movement.cashflowMinor ?? 0,
         status: 'booked',
         origin: 'bank_sync',
         provider: PROVIDER,

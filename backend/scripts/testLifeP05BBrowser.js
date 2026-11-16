@@ -407,6 +407,27 @@ const measureFinanceSection = async (
   };
 };
 
+const measureCategoryRulesSection = async (page, viewport, theme) => {
+  const measurement = await page.evaluate(() => {
+    const panel = document.querySelector(".life-finance-planning");
+    const bounds = panel.getBoundingClientRect();
+    return {
+      innerWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      panelLeft: bounds.left,
+      panelWidth: bounds.width,
+    };
+  });
+  assert.equal(measurement.innerWidth, viewport.width);
+  assert.ok(
+    measurement.documentWidth <= viewport.width,
+    `Categorization rules overflow horizontally at ${viewport.width}px (${theme})`,
+  );
+  assert.ok(measurement.panelLeft >= 0);
+  assert.ok(measurement.panelLeft + measurement.panelWidth <= viewport.width);
+  return { ...measurement, viewport, theme };
+};
+
 const runOwnerScenario = async () => {
   const { context, page, diagnostics } = await createContext({
     width: 1280,
@@ -525,6 +546,12 @@ const runOwnerScenario = async () => {
     kind: "income",
     amount: "42.00",
     description: "Synthetic test income",
+    category: false,
+  });
+  await createMovement({
+    kind: "expense",
+    amount: "7.00",
+    description: "Synthetic rule market",
     category: false,
   });
 
@@ -681,8 +708,135 @@ const runOwnerScenario = async () => {
       new URL(response.url()).pathname.endsWith("/copy") &&
       response.request().method() === "POST",
   );
+  const copiedBudgetReload = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/budgets") &&
+      response.request().method() === "GET",
+  );
   await budgetCard.getByRole("button", { name: "Copy to next month" }).click();
   assert.equal((await copyBudgetResponse).status(), 201);
+  assert.equal((await copiedBudgetReload).status(), 200);
+
+  await planningPanel
+    .getByRole("button", { name: "Categorization rules", exact: true })
+    .click();
+  const ruleForms = planningPanel.locator("form.life-finance-planning__form");
+  const createRuleForm = ruleForms.first();
+  await planningPanel
+    .locator('.life-finance-planning__tabs button[aria-current="page"]')
+    .filter({ hasText: "Categorization rules" })
+    .waitFor({ state: "visible" });
+  await createRuleForm.locator('[name="ruleName"]').waitFor({ state: "visible" });
+  await createRuleForm.locator('[name="ruleName"]').fill("Market classification");
+  await createRuleForm.locator('[name="priority"]').fill("25");
+  await createRuleForm.locator('select[name="categoryId"]').selectOption("system:food");
+  await createRuleForm.locator('select[aria-label="Condition"]').nth(0).selectOption("description");
+  await createRuleForm.locator('select[aria-label="Condition"]').nth(1).selectOption("contains");
+  await createRuleForm.locator('input[name="rule-condition-0"]').fill("market");
+  const createRuleResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/category-rules") &&
+      response.request().method() === "POST",
+  );
+  await createRuleForm.getByRole("button", { name: "Create rule", exact: true }).click();
+  assert.equal((await createRuleResponse).status(), 201);
+  const previewForm = planningPanel
+    .locator("form.life-finance-planning__form")
+    .nth(1);
+  await previewForm.locator('[name="from"]').fill(today);
+  await previewForm.locator('[name="to"]').fill(today);
+  const beforeRuleTransactionsResponse = await context.request.get(
+    `${apiUrl}/life/v1/finance/transactions?tenantId=${financeWorkspace.id}`,
+  );
+  assert.equal(beforeRuleTransactionsResponse.status(), 200);
+  const beforeRuleTransactions = await beforeRuleTransactionsResponse.json();
+  const financialLedgerShape = (response) =>
+    response.transactions
+      .map((transaction) => ({
+        id: transaction.id,
+        amountMinor: transaction.amountMinor,
+        currency: transaction.currency,
+        cashflowKind: transaction.cashflowKind,
+        cashflowMinor: transaction.cashflowMinor,
+        bookingDate: transaction.bookingDate,
+        status: transaction.status,
+      }))
+      .sort((left, right) => left.id.localeCompare(right.id));
+  const beforeRuleFinancialLedger = financialLedgerShape(beforeRuleTransactions);
+  const previewRuleResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/category-rules/retroactive/preview") &&
+      response.request().method() === "POST",
+  );
+  await previewForm
+    .getByRole("button", { name: "Preview reclassification", exact: true })
+    .click();
+  assert.equal((await previewRuleResponse).status(), 201);
+  const previewCard = planningPanel
+    .locator(".life-finance-planning__card")
+    .filter({ hasText: "Synthetic rule market" });
+  await previewCard.getByText("Food", { exact: true }).waitFor();
+  await selectWorkspace(page, alternateFinanceWorkspace);
+  await page.locator(".life-finance").getByText(/No accounts yet/i).waitFor();
+  assert.doesNotMatch(
+    await page.locator(".life-finance").innerText(),
+    /Synthetic rule market|Market classification/,
+  );
+  await selectWorkspace(page, financeWorkspace);
+  await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  await tabs.getByRole("button", { name: "Planning", exact: true }).click();
+  const reloadedPlanningPanel = page.locator(".life-finance-planning");
+  await reloadedPlanningPanel.waitFor({ state: "visible" });
+  await reloadedPlanningPanel
+    .getByRole("button", { name: "Categorization rules", exact: true })
+    .click();
+  const reloadedPreviewForm = reloadedPlanningPanel
+    .locator("form.life-finance-planning__form")
+    .nth(1);
+  await reloadedPreviewForm.locator('[name="from"]').fill(today);
+  await reloadedPreviewForm.locator('[name="to"]').fill(today);
+  assert.equal(
+    await reloadedPlanningPanel
+      .locator(".life-finance-planning__card")
+      .filter({ hasText: "Synthetic rule market" })
+      .count(),
+    0,
+  );
+  const refreshedPreviewResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/category-rules/retroactive/preview") &&
+      response.request().method() === "POST",
+  );
+  await reloadedPreviewForm
+    .getByRole("button", { name: "Preview reclassification", exact: true })
+    .click();
+  assert.equal((await refreshedPreviewResponse).status(), 201);
+  const confirmedPreviewCard = reloadedPlanningPanel
+    .locator(".life-finance-planning__card")
+    .filter({ hasText: "Synthetic rule market" });
+  await confirmedPreviewCard.getByText("Food", { exact: true }).waitFor();
+  const confirmRuleResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/category-rules/retroactive/confirm") &&
+      response.request().method() === "POST",
+  );
+  await confirmedPreviewCard
+    .getByRole("button", { name: "Confirm changes", exact: true })
+    .click();
+  assert.equal((await confirmRuleResponse).status(), 200);
+  await previewCard.waitFor({ state: "detached" });
+  const afterRuleTransactionsResponse = await context.request.get(
+    `${apiUrl}/life/v1/finance/transactions?tenantId=${financeWorkspace.id}`,
+  );
+  assert.equal(afterRuleTransactionsResponse.status(), 200);
+  const afterRuleTransactions = await afterRuleTransactionsResponse.json();
+  assert.deepEqual(financialLedgerShape(afterRuleTransactions), beforeRuleFinancialLedger);
+  const categorizedMarket = afterRuleTransactions.transactions.find(
+    ({ description }) => description === "Synthetic rule market",
+  );
+  assert.equal(categorizedMarket.categoryId, "system:food");
+  assert.equal(categorizedMarket.categoryOrigin, "rule");
+  pass("Planning creates rules, previews and confirms retroactive classification without changing ledger amounts");
 
   await planningPanel
     .getByRole("button", { name: "Recurring", exact: true })
@@ -761,7 +915,7 @@ const runOwnerScenario = async () => {
   });
   await financeBalance.waitFor();
   await page.getByText("Synthetic groceries corrected", { exact: true }).waitFor();
-  assert.match(await financeBalance.innerText(), /€1,237\.00/);
+  assert.match(await financeBalance.innerText(), /€1,230\.00/);
   pass("Overview displays live tenant Finance balances and transactions");
 
   await page
@@ -1027,6 +1181,7 @@ const runOwnerScenario = async () => {
   await page.locator('[aria-label="Finance analytics"]').waitFor();
   const responsiveMetrics = [];
   const sectionMeasurements = [];
+  const categoryRuleMeasurements = [];
   for (const theme of ["light", "dark"]) {
     await setTheme(page, theme);
     for (const viewport of viewportMatrix) {
@@ -1038,6 +1193,12 @@ const runOwnerScenario = async () => {
         await tabs
           .getByRole("button", { name: section.tab, exact: true })
           .click();
+        if (section.section === "planning") {
+          await page
+            .locator(".life-finance-planning__tabs")
+            .getByRole("button", { name: "Budgets", exact: true })
+            .click();
+        }
         const sectionRow = await measureFinanceSection(
           page,
           section,
@@ -1058,6 +1219,27 @@ const runOwnerScenario = async () => {
             `${section.prefix}-${section.section}-1280-light.png`,
             viewport,
           );
+        }
+        if (section.section === "planning") {
+          const planningTabs = page.locator(".life-finance-planning__tabs");
+          await planningTabs
+            .getByRole("button", { name: "Categorization rules", exact: true })
+            .click();
+          await page.locator(".life-finance-planning__content").waitFor();
+          categoryRuleMeasurements.push(
+            await measureCategoryRulesSection(page, viewport, theme),
+          );
+          if (
+            theme === "light" &&
+            viewport.width === 1280 &&
+            viewport.height === 720
+          ) {
+            await saveScreenshot(
+              page,
+              "p07r1-categorization-rules-1280-light.png",
+              viewport,
+            );
+          }
         }
       }
     }
@@ -1096,6 +1278,11 @@ const runOwnerScenario = async () => {
     viewportMatrix.length * 2 * financeSectionMatrix.length,
   );
   pass("Planning, net-worth, investments, and analysis pass all 80 viewport/theme measurements");
+  assert.equal(
+    categoryRuleMeasurements.length,
+    viewportMatrix.length * 2,
+  );
+  pass("P07-R1 categorization rules pass all 20 additional viewport/theme measurements");
 
   const sessionCookie = (await context.cookies(`${apiUrl}/auth/me`)).find(
     (cookie) => cookie.httpOnly && /session/i.test(cookie.name),
@@ -1131,6 +1318,7 @@ const runOwnerScenario = async () => {
     responsiveMetrics,
     resizeMetrics,
     sectionMeasurements,
+    categoryRuleMeasurements,
   };
 };
 
@@ -1258,6 +1446,7 @@ const main = async () => {
     responsiveMetrics,
     resizeMetrics,
     sectionMeasurements,
+    categoryRuleMeasurements,
   } =
     await runOwnerScenario();
   await runMemberScenario();
@@ -1275,6 +1464,7 @@ const main = async () => {
         responsiveMetrics,
         resizeMetrics,
         sectionMeasurements,
+        categoryRuleMeasurements,
         diagnostics,
       },
       null,
@@ -1287,6 +1477,9 @@ const main = async () => {
   console.log("RESPONSIVE_MATRIX=" + JSON.stringify(responsiveMetrics));
   console.log(
     `SECTION_RESPONSIVE_MEASUREMENTS=${sectionMeasurements.length}`,
+  );
+  console.log(
+    `CATEGORY_RULE_RESPONSIVE_MEASUREMENTS=${categoryRuleMeasurements.length}`,
   );
   console.log(
     "RESPONSIVE_MEASUREMENTS=" +
@@ -1305,6 +1498,7 @@ const main = async () => {
         "p07d-finance-analysis-390-light.png",
         "p07d-finance-analysis-390-dark-drawer.png",
         "p07d-finance-analysis-1920-user-menu.png",
+        "p07r1-categorization-rules-1280-light.png",
       ]),
   );
 };

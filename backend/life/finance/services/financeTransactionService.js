@@ -21,6 +21,7 @@ import {
   requireOwner,
 } from '../financeErrors.js';
 import { runFinanceTransaction } from './transactionRunner.js';
+import { categorizeFinanceMovement } from './categoryRuleApplicator.js';
 import {
   createAuditEntry,
   isDuplicateKeyError,
@@ -42,6 +43,9 @@ const serializeTransaction = (transaction) => ({
   description: transaction.description,
   ...(transaction.counterparty ? { counterparty: transaction.counterparty } : {}),
   ...(transaction.categoryId ? { categoryId: transaction.categoryId } : {}),
+  ...(transaction.categoryOrigin
+    ? { categoryOrigin: transaction.categoryOrigin }
+    : {}),
   cashflowKind: transaction.cashflowKind,
   cashflowMinor: transaction.cashflowMinor,
   status: transaction.status,
@@ -168,6 +172,7 @@ const makeManualEntry = ({
   account,
   input,
   categoryId,
+  categoryOrigin,
   idempotencyKeyHash,
   requestHash: requestHashValue,
   correctedFromTransactionId,
@@ -200,6 +205,9 @@ const makeManualEntry = ({
       ? { counterparty: canonical.counterparty }
       : {}),
     ...(canonical.categoryId ? { categoryId: canonical.categoryId } : {}),
+    ...(canonical.categoryId && categoryOrigin
+      ? { categoryOrigin }
+      : {}),
     cashflowKind: input.kind,
     cashflowMinor: Math.abs(canonical.amountMinor),
     status: 'booked',
@@ -235,6 +243,9 @@ const makeReversalEntry = ({
   description,
   ...(original.counterparty ? { counterparty: original.counterparty } : {}),
   ...(original.categoryId ? { categoryId: original.categoryId } : {}),
+  ...(original.categoryOrigin
+    ? { categoryOrigin: original.categoryOrigin }
+    : {}),
   cashflowKind: original.cashflowKind,
   cashflowMinor: -original.cashflowMinor,
   status: 'booked',
@@ -401,13 +412,38 @@ export const financeTransactionService = {
           input.kind,
           { session },
         );
+        const classified = input.categoryId
+          ? {
+              movement: {
+                categoryId: currentCategoryId,
+                categoryOrigin: 'manual',
+                cashflowKind: input.kind,
+              },
+            }
+          : await categorizeFinanceMovement(
+              tenantId,
+              {
+                ...input,
+                accountId: String(accountForLedger._id),
+                origin: 'manual',
+                cashflowKind: input.kind,
+                cashflowMinor: Math.abs(input.amountMinor),
+              },
+              { session },
+            );
         const created = await financeTransactionRepository.create(
           makeManualEntry({
             tenantId,
             userId,
             account: accountForLedger,
             input,
-            categoryId: currentCategoryId ?? activeCategoryId,
+            categoryId:
+              classified.movement.categoryId ??
+              currentCategoryId ??
+              activeCategoryId,
+            categoryOrigin:
+              classified.movement.categoryOrigin ??
+              (currentCategoryId ? 'manual' : undefined),
             idempotencyKeyHash: keyHash,
             requestHash: requestHashValue,
           }),
@@ -656,13 +692,37 @@ export const financeTransactionService = {
         current.updatedBy = userId;
         await current.save({ session });
 
+        const classified = input.categoryId
+          ? {
+              movement: {
+                categoryId: currentCategoryId,
+                categoryOrigin: 'manual',
+              },
+            }
+          : await categorizeFinanceMovement(
+              tenantId,
+              {
+                ...input,
+                accountId: String(accountForLedger._id),
+                origin: 'manual',
+                cashflowKind: input.kind,
+                cashflowMinor: Math.abs(input.amountMinor),
+              },
+              { session },
+            );
         const corrected = await financeTransactionRepository.create(
           makeManualEntry({
             tenantId,
             userId,
             account: accountForLedger,
             input,
-            categoryId: currentCategoryId ?? activeCategoryId,
+            categoryId:
+              classified.movement.categoryId ??
+              currentCategoryId ??
+              activeCategoryId,
+            categoryOrigin:
+              classified.movement.categoryOrigin ??
+              (currentCategoryId ? 'manual' : undefined),
             idempotencyKeyHash: keyHash,
             requestHash: requestHashValue,
             correctedFromTransactionId: current._id,

@@ -20,6 +20,8 @@ let Entitlement;
 let FinanceAccount;
 let FinanceAudit;
 let FinanceCategory;
+let FinanceCategoryRule;
+let FinanceCategoryRulePreview;
 let FinanceTransaction;
 let FinanceTransfer;
 let FinanceImportBatch;
@@ -149,6 +151,8 @@ before(
       FinanceAccount,
       FinanceAudit,
       FinanceCategory,
+      FinanceCategoryRule,
+      FinanceCategoryRulePreview,
       FinanceTransaction,
       FinanceTransfer,
       FinanceImportBatch,
@@ -182,6 +186,12 @@ before(
         (module) => module.default,
       ),
       import('./models/financeCategorySchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeCategoryRuleSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeCategoryRulePreviewSchema.js').then(
         (module) => module.default,
       ),
       import('./models/financeTransactionSchema.js').then(
@@ -242,6 +252,8 @@ before(
         FinanceAccount,
         FinanceAudit,
         FinanceCategory,
+        FinanceCategoryRule,
+        FinanceCategoryRulePreview,
         FinanceTransaction,
         FinanceTransfer,
         FinanceImportBatch,
@@ -281,6 +293,8 @@ beforeEach(async () => {
     FinanceAccount.deleteMany({}),
     FinanceAudit.deleteMany({}),
     FinanceCategory.deleteMany({}),
+    FinanceCategoryRule.deleteMany({}),
+    FinanceCategoryRulePreview.deleteMany({}),
     FinanceTransaction.deleteMany({}),
     FinanceTransfer.deleteMany({}),
     FinanceImportBatch.deleteMany({}),
@@ -2244,6 +2258,19 @@ test('CSV import requires explicit mapping, detects exact duplicates, and confir
       'import-account-create-0001',
     ),
   );
+  const importRule = await request(auth, '/category-rules', {
+    method: 'POST',
+    body: {
+      name: 'Cafe import classification',
+      priority: 20,
+      categoryId: 'system:food',
+      conditions: [
+        { field: 'description', operator: 'contains', value: 'Caffè' },
+      ],
+    },
+    key: 'import-category-rule-001',
+  });
+  assert.equal(importRule.status, 201);
   const contents =
     'Data,Descrizione,Importo\r\n02/11/2026,Stipendio,1234.56\r\n03/11/2026,Caffè,-12.34';
   const uploadResponse = await uploadImport(auth, {
@@ -2251,6 +2278,7 @@ test('CSV import requires explicit mapping, detects exact duplicates, and confir
     fileName: 'statement.csv',
     contents,
   });
+
   assert.equal(uploadResponse.status, 201);
   const uploaded = await readJson(uploadResponse);
   assert.equal(uploaded.worksheets[0].name, 'CSV');
@@ -2336,6 +2364,11 @@ test('CSV import requires explicit mapping, detects exact duplicates, and confir
       { importBatchId: uploaded.batch.id, exactFingerprint: true },
     ],
   );
+  const importedCafe = importedTransactions.find(
+    (transaction) => transaction.description === 'Caffè',
+  );
+  assert.equal(importedCafe.categoryId, 'system:food');
+  assert.equal(importedCafe.categoryOrigin, 'rule');
 
   const duplicateUpload = await uploadImport(auth, {
     accountId: account.id,
@@ -2390,6 +2423,277 @@ test('CSV import requires explicit mapping, detects exact duplicates, and confir
   assert.equal(candidateDecision.status, 200);
   assert.equal((await readJson(candidateDecision)).batch.counts.skipped, 1);
 });
+
+  test('categorization rules apply deterministically and retroactive confirmation is previewed, audited and version-checked', async () => {
+    const ownerAuth = await authenticate(owner.email);
+    const memberAuth = await authenticate(member.email);
+    const date = financeDateOffset(0);
+    const account = await readJson(
+      await createAccount(
+        ownerAuth,
+        {
+          name: 'Rule test account',
+          type: 'checking',
+          currency: 'EUR',
+          openingBalance: '1000.00',
+          openingDate: date,
+        },
+        'category-rule-account-001',
+      ),
+    );
+    const unclassified = await readJson(
+      await request(ownerAuth, '/transactions', {
+        method: 'POST',
+        body: {
+          accountId: account.id,
+          amount: '10.00',
+          kind: 'expense',
+          description: 'Corner market',
+          bookingDate: date,
+        },
+        key: 'category-rule-unclassified-001',
+      }),
+    );
+    const manualResponse = await request(ownerAuth, '/transactions', {
+        method: 'POST',
+        body: {
+          accountId: account.id,
+          amount: '5.00',
+          kind: 'expense',
+          description: 'Corner market manual override',
+          bookingDate: date,
+          categoryId: 'system:housing',
+        },
+        key: 'category-rule-manual-001',
+      });
+    assert.equal(
+      manualResponse.status,
+      201,
+      JSON.stringify(await manualResponse.clone().json()),
+    );
+    const manual = await readJson(manualResponse);
+    const budget = await request(ownerAuth, '/budgets', {
+      method: 'POST',
+      body: {
+        name: 'Food plan',
+        period: date.slice(0, 7),
+        amount: '100.00',
+        currency: 'EUR',
+        allocations: [{ categoryId: 'system:food', amount: '100.00' }],
+      },
+      key: 'category-rule-budget-001',
+    });
+    assert.equal(budget.status, 201);
+
+    const ruleResponse = await request(ownerAuth, '/category-rules', {
+      method: 'POST',
+      body: {
+        name: 'Market description',
+        active: true,
+        priority: 10,
+        categoryId: 'system:food',
+        conditions: [
+          { field: 'description', operator: 'contains', value: 'market' },
+        ],
+      },
+      key: 'category-rule-create-001',
+    });
+    assert.equal(ruleResponse.status, 201, JSON.stringify(await ruleResponse.clone().json()));
+    const rule = await readJson(ruleResponse);
+    assert.equal((await readJson(await request(memberAuth, '/category-rules'))).rules.length, 1);
+    assert.equal(
+      (
+        await request(memberAuth, '/category-rules', {
+          method: 'POST',
+          body: {
+            name: 'Member rule',
+            priority: 1,
+            categoryId: 'system:food',
+            conditions: [
+              { field: 'description', operator: 'contains', value: 'market' },
+            ],
+          },
+          key: 'category-rule-member-001',
+        })
+      ).status,
+      403,
+    );
+
+    const automatic = await readJson(
+      await request(ownerAuth, '/transactions', {
+        method: 'POST',
+        body: {
+          accountId: account.id,
+          amount: '1.00',
+          kind: 'expense',
+          description: 'New market payment',
+          bookingDate: date,
+        },
+        key: 'category-rule-auto-001',
+      }),
+    );
+    assert.equal(automatic.categoryId, 'system:food');
+    assert.equal(automatic.categoryOrigin, 'rule');
+    assert.equal(
+      (await FinanceTransaction.findById(manual.id)).categoryOrigin,
+      'manual',
+    );
+
+    const summaryBefore = await readJson(await request(ownerAuth, '/summary'));
+    const beforePreview = await FinanceTransaction.findById(unclassified.id).lean();
+    assert.equal(beforePreview.categoryId, undefined);
+    const previewResponse = await request(ownerAuth, '/category-rules/retroactive/preview', {
+      method: 'POST',
+      body: { from: date, to: date, ruleIds: [rule.id] },
+    });
+    assert.equal(
+      previewResponse.status,
+      201,
+      JSON.stringify(await previewResponse.clone().json()),
+    );
+    const preview = await readJson(previewResponse);
+    assert.equal(preview.count, 1);
+    assert.equal(preview.changes[0].previousCategoryId, null);
+    assert.equal(preview.changes[0].proposedCategoryId, 'system:food');
+    assert.equal(
+      (await FinanceTransaction.findById(unclassified.id)).categoryId,
+      undefined,
+      'preview must not mutate ledger rows',
+    );
+
+    const budgetBefore = await readJson(
+      await request(ownerAuth, `/budgets?month=${date.slice(0, 7)}`),
+    );
+    const spentBefore = budgetBefore.budgets[0].usage.categories.find(
+      ({ categoryId }) => categoryId === 'system:food',
+    )?.spentMinor ?? 0;
+    assert.equal(spentBefore, 100);
+    const confirmResponse = await request(
+      ownerAuth,
+      '/category-rules/retroactive/confirm',
+      {
+        method: 'POST',
+        body: { previewId: preview.id },
+        key: 'category-rule-confirm-001',
+      },
+    );
+    assert.equal(confirmResponse.status, 200);
+    assert.equal((await readJson(confirmResponse)).updated, 1);
+    const confirmationReplay = await request(
+      ownerAuth,
+      '/category-rules/retroactive/confirm',
+      {
+        method: 'POST',
+        body: { previewId: preview.id },
+        key: 'category-rule-confirm-001',
+      },
+    );
+    assert.equal(confirmationReplay.status, 200);
+    assert.equal((await readJson(confirmationReplay)).updated, 1);
+    const after = await FinanceTransaction.findById(unclassified.id).lean();
+    assert.equal(after.categoryId, 'system:food');
+    assert.equal(after.categoryOrigin, 'rule');
+    assert.equal(
+      (await FinanceTransaction.findById(manual.id)).categoryId,
+      'system:housing',
+    );
+    const summaryAfter = await readJson(await request(ownerAuth, '/summary'));
+    assert.deepEqual(summaryAfter.accounts, summaryBefore.accounts);
+    assert.deepEqual(
+      summaryAfter.balancesByCurrency,
+      summaryBefore.balancesByCurrency,
+    );
+    assert.deepEqual(
+      summaryAfter.cashflow.map(({ currency, incomeMinor, expenseMinor, netMinor }) => ({
+        currency,
+        incomeMinor,
+        expenseMinor,
+        netMinor,
+      })),
+      summaryBefore.cashflow.map(({ currency, incomeMinor, expenseMinor, netMinor }) => ({
+        currency,
+        incomeMinor,
+        expenseMinor,
+        netMinor,
+      })),
+    );
+    const budgetAfter = await readJson(
+      await request(ownerAuth, `/budgets?month=${date.slice(0, 7)}`),
+    );
+    assert.equal(
+      budgetAfter.budgets[0].usage.categories.find(
+        ({ categoryId }) => categoryId === 'system:food',
+      ).spentMinor,
+      1100,
+    );
+    assert.equal(
+      await FinanceAudit.countDocuments({
+        tenantId: tenant._id,
+        entityType: 'transaction',
+        entityId: String(unclassified.id),
+        action: 'recategorized',
+      }),
+      1,
+    );
+
+    const deactivate = await request(ownerAuth, `/category-rules/${rule.id}`, {
+      method: 'PATCH',
+      body: { active: false },
+    });
+    assert.equal(deactivate.status, 200);
+    const staleMovement = await readJson(
+      await request(ownerAuth, '/transactions', {
+        method: 'POST',
+        body: {
+          accountId: account.id,
+          amount: '2.00',
+          kind: 'expense',
+          description: 'Market change',
+          bookingDate: date,
+        },
+        key: 'category-rule-stale-movement-001',
+      }),
+    );
+    const reactivate = await request(ownerAuth, `/category-rules/${rule.id}`, {
+      method: 'PATCH',
+      body: { active: true },
+    });
+    assert.equal(reactivate.status, 200);
+    const stalePreview = await readJson(
+      await request(ownerAuth, '/category-rules/retroactive/preview', {
+        method: 'POST',
+        body: { from: date, to: date, ruleIds: [rule.id] },
+      }),
+    );
+    await FinanceTransaction.updateOne(
+      { _id: staleMovement.id, tenantId: tenant._id },
+      { $set: { description: 'Concurrent edit' }, $inc: { __v: 1 } },
+    );
+    const staleConfirmation = await request(
+      ownerAuth,
+      '/category-rules/retroactive/confirm',
+      {
+        method: 'POST',
+        body: { previewId: stalePreview.id },
+        key: 'category-rule-stale-confirm-001',
+      },
+    );
+    assert.equal(staleConfirmation.status, 409);
+    const stillUnclassified = await FinanceTransaction.findById(staleMovement.id).lean();
+    assert.equal(stillUnclassified.categoryId, undefined);
+
+    const foreignPreview = await request(
+      ownerAuth,
+      '/category-rules/retroactive/preview',
+      {
+        method: 'POST',
+        tenantId: noFinanceTenant._id,
+        body: { from: date, to: date, ruleIds: [rule.id] },
+      },
+    );
+    assert.equal(foreignPreview.status, 403);
+  });
+
 
 test('XLSX import persists atomically, deduplicates after correction, and respects the opening-date boundary', async () => {
   const auth = await authenticate(owner.email);

@@ -37,7 +37,7 @@ separately.
 | Ricorrenze e collegamento a movimento esistente | Operativo | Occorrenze previsionali si registrano collegandole a un movimento già registrato | Finance integration; browser links a synthetic movement | Non genera automaticamente un movimento ledger |
 | Obiettivi e contributi virtuali | Operativo | Contributi non modificano liquidità o ledger | Finance integration; browser records a contribution | Nessun movimento reale viene creato per scelta di dominio |
 | Cash flow | Operativo | Entrate, consumi, trasferimenti, commissioni e forecast hanno totali distinti per valuta | Domain/integration tests; analytics API and browser | Nessuna conversione valutaria |
-| Regole deterministiche di categorizzazione, priorità, protezione delle modifiche manuali, preview/conferma retroattiva | **Assente — essenziale** | Le transazioni accettano una categoria esplicita; non esiste un motore di regole o una preview di riclassificazione | Nessun test di questa funzionalità | Requisito funzionale da implementare prima dell’accettazione |
+| Regole deterministiche di categorizzazione, priorità, protezione delle modifiche manuali, preview/conferma retroattiva | Operativo (P07-R1) | Regole tenant-scoped, matching AND, priorità stabile, provenienza automatica e conferma auditata | Unit, API/import/bank-sync integration e browser E2E sintetico | Preview limitata a 250 movimenti per richiesta; le categorie manuali e storiche senza provenienza sono protette per default |
 
 ### P07B — net worth
 
@@ -125,10 +125,11 @@ state aggiunte eccezioni ESLint.
 | Verifica | Risultato |
 | --- | --- |
 | Branch/checkpoint | `life2/p07-finance-advanced`, base `df01d20` |
-| Suite completa Node 26.13.1 | **242 passati, 0 falliti, 0 saltati** |
-| Browser E2E sintetico | **22 checkpoint passati** |
+| Suite completa Node 26.13.1 dopo P07-R1 | **248 passati, 0 falliti, 0 saltati** |
+| Browser E2E sintetico dopo P07-R1 | **24 checkpoint passati** |
 | Matrice responsive della shell | 20 misure (10 viewport × 2 temi) |
 | Matrice sezioni Planning / Net worth / Investments / Analysis | **80 misure** (4 × 10 viewport × 2 temi), overflow orizzontale: **0** |
+| P07-R1 — matrice regole di categorizzazione | **20 misure aggiuntive** (10 viewport × 2 temi), overflow orizzontale: **0** |
 | Errori JS browser | 0 page errors; 0 richieste fallite non cancellate; 0 HTTP inattesi. I 6 errori console sono 401 attesi dai probe anonimi |
 | Build produzione | Superata con `vite.config.js` reale e `envDir` vuoto |
 | ESLint | Passati test e harness modificati; `FinancePage.jsx` invariato a 53 errori PropTypes, warning Hook 0 (baseline 4) |
@@ -208,6 +209,40 @@ Gli screenshot P07A/P07B/P07C sono stati catturati da Chrome reale tramite
 - [P07A — Planning](./screenshots/p07a-planning-1280-light.png)
 - [P07B — Net worth](./screenshots/p07b-net-worth-1280-light.png)
 - [P07C — Investments](./screenshots/p07c-investments-1280-light.png)
+- [P07-R1 — Categorizzazione e preview](./screenshots/p07r1-categorization-rules-1280-light.png)
+
+## P07-R1 — categorizzazione e riclassificazione retroattiva
+
+R1 completa il requisito P07A rimasto essenziale: l’owner può creare, aggiornare,
+attivare o disattivare regole per tenant. Condizioni AND ammesse sono descrizione,
+controparte, conto e provenienza; il motore usa priorità decrescente e tie-break
+stabile per data/ID. Import CSV/XLSX e sincronizzazione bancaria applicano le
+regole ai nuovi movimenti; le categorie manuali e i dati storici senza
+provenienza non vengono sovrascritti implicitamente. Un match assegna solo una
+categoria compatibile col segno, senza cambiare importo o identità del movimento.
+
+La riclassificazione storica è separata in preview e conferma: il preview non
+modifica il ledger, ha limite di 250 movimenti, scadenza, filtro data/conto/regole
+e opzione esplicita per includere movimenti manuali. La conferma rivalida le
+versioni di regole e movimenti, è idempotente e scrive l’audit nella transazione
+MongoDB; importo, saldo e subtotali di flusso non cambiano. Il test copre anche
+un preview diventato obsoleto e il retry idempotente.
+
+Verifiche specifiche R1:
+
+- 5 unit test del motore; integrazione API per priorità/protezione manuale,
+  isolamento owner/member, preview, audit, idempotenza e stale version.
+- Import CSV sintetico con categoria applicata e sync bancaria sandbox offline
+  con categoria e cash flow compatibili.
+- Browser: creazione regola, preview, cambio workspace senza mostrare il preview
+  precedente, nuova preview e conferma; gli importi e la forma finanziaria del
+  ledger sono invariati.
+- Harness P07 completo: 24 checkpoint E2E, 80 misure per le quattro sezioni
+  originali più 20 misure della vista regole (10 viewport × 2 temi). Zero
+  overflow, errori JS, richieste fallite non cancellate o HTTP inattesi. Le
+  richieste cancellate durante resize/navigazione e i 401 dei probe anonimi sono
+  attesi.
+- Evidenza completa delle misure: [p07r1-categorization-responsive-measurements.json](./screenshots/p07r1-categorization-responsive-measurements.json).
 
 Sono mantenuti i sei screenshot P07D già committati:
 

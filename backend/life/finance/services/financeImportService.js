@@ -19,6 +19,7 @@ import { detectAndParseImportFile } from '../import/fileDetection.js';
 import { normalizeImportRows, validateImportMapping } from '../import/normalizer.js';
 import { createAuditEntry, requestContext } from './serviceHelpers.js';
 import { runFinanceTransaction } from './transactionRunner.js';
+import { categorizeFinanceMovement } from './categoryRuleApplicator.js';
 
 const STAGING_EXPIRY = IMPORT_LIMITS.stagingRetentionMs;
 const COMMITTED_EXPIRY = IMPORT_LIMITS.committedRetentionMs;
@@ -663,6 +664,26 @@ export const financeImportService = {
           accountId: String(account._id),
           ...transaction,
         });
+        const explicitCategoryId = transaction.categoryId ?? canonical.categoryId;
+        const classified = explicitCategoryId
+          ? {
+              movement: {
+                categoryId: explicitCategoryId,
+                categoryOrigin: 'manual',
+                cashflowKind: transaction.kind,
+                cashflowMinor: transaction.cashflowMinor,
+              },
+            }
+          : await categorizeFinanceMovement(
+              tenantId,
+              {
+                ...transaction,
+                accountId: String(account._id),
+                origin: 'import',
+                cashflowKind: transaction.kind,
+              },
+              { session },
+            );
         const created = await financeTransactionRepository.create(
           {
             tenantId,
@@ -675,8 +696,16 @@ export const financeImportService = {
             ...(canonical.counterparty
               ? { counterparty: canonical.counterparty }
               : {}),
-            cashflowKind: transaction.kind,
-            cashflowMinor: transaction.cashflowMinor,
+            ...(classified.movement.categoryId
+              ? { categoryId: classified.movement.categoryId }
+              : {}),
+            ...(classified.movement.categoryOrigin
+              ? { categoryOrigin: classified.movement.categoryOrigin }
+              : {}),
+            cashflowKind:
+              classified.movement.cashflowKind ?? transaction.kind,
+            cashflowMinor:
+              classified.movement.cashflowMinor ?? transaction.cashflowMinor,
             status: 'booked',
             origin: 'import',
             provider: batch.adapter,

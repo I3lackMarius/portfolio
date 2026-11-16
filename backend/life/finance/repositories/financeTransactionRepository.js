@@ -225,6 +225,47 @@ export const financeTransactionRepository = {
     );
   },
 
+  listForCategoryRulePreview(tenantId, { from, to, accountId, limit, session }) {
+    const tenant = requireTenantId(tenantId);
+    return withSession(
+      FinanceTransaction.find({
+        tenantId: tenant,
+        status: 'booked',
+        bookingDate: { $gte: from, $lte: to },
+        ...(accountId ? { accountId } : {}),
+      })
+        .sort({ bookingDate: 1, _id: 1 })
+        .limit(limit),
+      session,
+    );
+  },
+
+  updateCategoryForTenant({
+    tenantId,
+    transactionId,
+    expectedVersion,
+    categoryId,
+    categoryOrigin,
+    cashflowKind,
+    cashflowMinor,
+    session,
+  }) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.findOneAndUpdate(
+      {
+        _id: transactionId,
+        tenantId: tenant,
+        status: 'booked',
+        __v: expectedVersion,
+      },
+      {
+        $set: { categoryId, categoryOrigin, cashflowKind, cashflowMinor },
+        $inc: { __v: 1 },
+      },
+      { new: true, runValidators: true, session },
+    );
+  },
+
   listByTenant(tenantId, filters, { session } = {}) {
     const tenant = requireTenantId(tenantId);
     const queryFilter = {

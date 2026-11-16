@@ -5,6 +5,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import test, { after, before, beforeEach } from 'node:test';
 import FinanceAccount from '../models/financeAccountSchema.js';
 import FinanceAudit from '../models/financeAuditSchema.js';
+import FinanceCategoryRule from '../models/financeCategoryRuleSchema.js';
 import FinanceTransaction from '../models/financeTransactionSchema.js';
 import { financeAuditRepository } from '../repositories/financeAuditRepository.js';
 import FinanceAccountLink from './models/financeAccountLinkSchema.js';
@@ -155,6 +156,7 @@ const cleanModels = async () =>
     [
       FinanceAccount,
       FinanceAudit,
+      FinanceCategoryRule,
       FinanceTransaction,
       FinanceAccountLink,
       FinanceBankBalanceSnapshot,
@@ -177,6 +179,7 @@ before(
       [
         FinanceAccount,
         FinanceAudit,
+        FinanceCategoryRule,
         FinanceTransaction,
         FinanceAccountLink,
         FinanceBankBalanceSnapshot,
@@ -246,6 +249,18 @@ after(
 );
 
 test('bank sync imports only booked stable entries and stages pending and ambiguous rows', async () => {
+  await FinanceCategoryRule.create({
+    tenantId,
+    name: 'Synthetic bank salary rule',
+    priority: 10,
+    conditions: [
+      { field: 'description', operator: 'contains', value: 'Synthetic refund' },
+    ],
+    categoryId: 'system:salary',
+    kind: 'income',
+    createdBy: userId,
+    updatedBy: userId,
+  });
   const result = await service.runSync(context());
   assert.equal(result.status, 'completed');
   assert.deepEqual(result.counts, {
@@ -261,9 +276,11 @@ test('bank sync imports only booked stable entries and stages pending and ambigu
   const [stored] = await FinanceTransaction.find({ tenantId }).lean();
   assert.equal(stored.amountMinor, 1234);
   assert.equal(stored.direction, 'increase');
-  assert.equal(stored.cashflowKind, null);
-  assert.equal(stored.cashflowMinor, 0);
+  assert.equal(stored.cashflowKind, 'income');
+  assert.equal(stored.cashflowMinor, 1234);
   assert.equal(stored.origin, 'bank_sync');
+  assert.equal(stored.categoryId, 'system:salary');
+  assert.equal(stored.categoryOrigin, 'rule');
   assert.equal(
     stored.bankIdentity.entryReferenceDigests[0].digest.length,
     64,

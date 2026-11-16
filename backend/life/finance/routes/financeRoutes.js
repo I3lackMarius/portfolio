@@ -6,6 +6,7 @@ import { financeError } from '../financeErrors.js';
 import { createFinanceController } from '../controllers/financeController.js';
 import { financeAccountService } from '../services/financeAccountService.js';
 import { financeCategoryService } from '../services/financeCategoryService.js';
+import { financeCategoryRuleService } from '../services/financeCategoryRuleService.js';
 import { financeSummaryService } from '../services/financeSummaryService.js';
 import { financeTransactionService } from '../services/financeTransactionService.js';
 import { financeTransferService } from '../services/financeTransferService.js';
@@ -27,6 +28,7 @@ const router = express.Router();
 const controller = createFinanceController({
   accountService: financeAccountService,
   categoryService: financeCategoryService,
+  categoryRuleService: financeCategoryRuleService,
   transactionService: financeTransactionService,
   transferService: financeTransferService,
   summaryService: financeSummaryService,
@@ -197,6 +199,17 @@ router.patch('/accounts/:accountId', controller.updateAccount);
 router.get('/categories', controller.listCategories);
 router.post('/categories', controller.createCategory);
 router.patch('/categories/:categoryId', controller.updateCategory);
+router.get('/category-rules', controller.listCategoryRules);
+router.post('/category-rules', controller.createCategoryRule);
+router.post(
+  '/category-rules/retroactive/preview',
+  controller.previewCategoryRules,
+);
+router.post(
+  '/category-rules/retroactive/confirm',
+  controller.confirmCategoryRules,
+);
+router.patch('/category-rules/:ruleId', controller.updateCategoryRule);
 
 router.get('/transactions', controller.listTransactions);
 router.post('/transactions', controller.createTransaction);

@@ -13,6 +13,37 @@ const messages = {
     cashflow: "Cash flow",
     recurring: "Recurring",
     goals: "Savings goals",
+    categoryRules: "Categorization rules",
+    createRule: "Create rule",
+    ruleName: "Rule name",
+    priority: "Priority",
+    condition: "Condition",
+    addCondition: "Add condition",
+    fieldDescription: "Description",
+    fieldCounterparty: "Counterparty",
+    fieldAccount: "Account",
+    fieldOrigin: "Source",
+    contains: "Contains",
+    exact: "Matches exactly",
+    equals: "Is",
+    destinationCategory: "Destination category",
+    previewReclassification: "Preview reclassification",
+    confirmReclassification: "Confirm changes",
+    fromDate: "From",
+    toDate: "To",
+    includeManual: "Explicitly include manually categorized movements",
+    previousCategory: "Previous category",
+    proposedCategory: "Proposed category",
+    rule: "Rule",
+    changed: "Updated",
+    noPreviewChanges: "No applicable movements found.",
+    deactivate: "Deactivate",
+    activate: "Activate",
+    saveRule: "Save rule",
+    originManual: "Manual",
+    originImport: "Import",
+    originBankSync: "Bank synchronization",
+    previewLimit: "Each preview is limited to 250 booked movements.",
     loading: "Loading planning data…",
     loadError: "Planning data could not be loaded.",
     saveError: "The change could not be saved.",
@@ -88,6 +119,37 @@ const messages = {
     cashflow: "Flusso di cassa",
     recurring: "Ricorrenze",
     goals: "Obiettivi di risparmio",
+    categoryRules: "Regole di categorizzazione",
+    createRule: "Crea regola",
+    ruleName: "Nome regola",
+    priority: "Priorità",
+    condition: "Condizione",
+    addCondition: "Aggiungi condizione",
+    fieldDescription: "Descrizione",
+    fieldCounterparty: "Controparte",
+    fieldAccount: "Conto",
+    fieldOrigin: "Provenienza",
+    contains: "Contiene",
+    exact: "Corrisponde esattamente",
+    equals: "È",
+    destinationCategory: "Categoria di destinazione",
+    previewReclassification: "Anteprima riclassificazione",
+    confirmReclassification: "Conferma modifiche",
+    fromDate: "Dal",
+    toDate: "Al",
+    includeManual: "Includi esplicitamente i movimenti categorizzati manualmente",
+    previousCategory: "Categoria precedente",
+    proposedCategory: "Categoria proposta",
+    rule: "Regola",
+    changed: "Aggiornati",
+    noPreviewChanges: "Nessun movimento applicabile.",
+    deactivate: "Disattiva",
+    activate: "Attiva",
+    saveRule: "Salva regola",
+    originManual: "Manuale",
+    originImport: "Importazione",
+    originBankSync: "Sincronizzazione bancaria",
+    previewLimit: "Ogni anteprima è limitata a 250 movimenti registrati.",
     loading: "Caricamento dati di pianificazione…",
     loadError: "Impossibile caricare i dati di pianificazione.",
     saveError: "Impossibile salvare la modifica.",
@@ -207,6 +269,12 @@ const FinancePlanningPanel = ({
   const [busy, setBusy] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [recurringKind, setRecurringKind] = useState("expense");
+  const [ruleConditions, setRuleConditions] = useState([
+    { field: "description", operator: "contains", value: "" },
+  ]);
+  const [categoryRulePreview, setCategoryRulePreview] = useState(null);
+  const [selectedRuleIds, setSelectedRuleIds] = useState([]);
+  const [includeManual, setIncludeManual] = useState(false);
   const [budgetAllocations, setBudgetAllocations] = useState([]);
   const idempotencyKeys = useRef(new Map());
   const activeCategories = useMemo(
@@ -221,6 +289,20 @@ const FinancePlanningPanel = ({
     () => new Map(activeCategories.map((category) => [category.id, category.name])),
     [activeCategories],
   );
+  const visibleCategoryRulePreview =
+    categoryRulePreview?.tenantId === tenantId ? categoryRulePreview : null;
+
+  useEffect(() => {
+    setCategoryRulePreview(null);
+    setSelectedRuleIds([]);
+    setIncludeManual(false);
+    setRuleConditions([
+      { field: "description", operator: "contains", value: "" },
+    ]);
+    setNotice("");
+    setActionError("");
+    idempotencyKeys.current.clear();
+  }, [tenantId]);
 
   useEffect(() => {
     if (!tenantId) {
@@ -238,9 +320,10 @@ const FinancePlanningPanel = ({
       financeApi.getCashflow(tenantId, month, controller.signal),
       financeApi.listRecurring(tenantId, month, controller.signal),
       financeApi.listSavingsGoals(tenantId, controller.signal),
+      financeApi.listCategoryRules(tenantId, controller.signal),
     ])
-      .then(([budgets, cashflow, recurring, savings]) => {
-        if (active) setData({ budgets, cashflow, recurring, savings });
+      .then(([budgets, cashflow, recurring, savings, rules]) => {
+        if (active) setData({ budgets, cashflow, recurring, savings, rules });
       })
       .catch((error) => {
         if (active && error.name !== "CanceledError") {
@@ -384,11 +467,86 @@ const FinancePlanningPanel = ({
     event.currentTarget.reset();
   };
 
+  const submitCategoryRule = (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const conditions = ruleConditions.map((condition) => ({
+      field: condition.field,
+      operator: condition.operator,
+      value: condition.value.trim(),
+    }));
+    if (conditions.some(({ value }) => !value)) {
+      setActionError("FINANCE_CATEGORY_RULE_CONDITION_INVALID");
+      return;
+    }
+    const payload = {
+      name: String(form.get("ruleName") || "").trim(),
+      priority: Number(form.get("priority")),
+      categoryId: String(form.get("categoryId") || ""),
+      conditions,
+    };
+    const key = idempotencyKey("category-rule", payload);
+    void runAction(
+      "category-rule",
+      () => financeApi.createCategoryRule(tenantId, payload, key),
+      "category-rule",
+    );
+    setRuleConditions([{ field: "description", operator: "contains", value: "" }]);
+    event.currentTarget.reset();
+  };
+
+  const submitCategoryRuleEdit = (event, rule) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const conditions = rule.conditions.map((condition, index) => ({
+      ...condition,
+      value: String(form.get(`edit-condition-${index}`) ?? "").trim(),
+    }));
+    const payload = {
+      name: String(form.get("name") || "").trim(),
+      priority: Number(form.get("priority")),
+      categoryId: String(form.get("categoryId") || ""),
+      conditions,
+    };
+    void runAction(
+      `edit-rule-${rule.id}`,
+      () => financeApi.updateCategoryRule(tenantId, rule.id, payload),
+    );
+  };
+
+  const previewCategoryRuleChanges = async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const monthStart = `${month}-01`;
+    const monthEnd = new Date(`${month}-01T00:00:00.000Z`);
+    monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
+    monthEnd.setUTCDate(0);
+    const payload = {
+      from: String(form.get("from") || monthStart),
+      to: String(form.get("to") || monthEnd.toISOString().slice(0, 10)),
+      ...(selectedRuleIds.length ? { ruleIds: selectedRuleIds } : {}),
+      ...(form.get("accountId") ? { accountId: String(form.get("accountId")) } : {}),
+      includeManual,
+    };
+    setBusy("rule-preview");
+    setActionError("");
+    setCategoryRulePreview(null);
+    try {
+      const preview = await financeApi.previewCategoryRules(tenantId, payload);
+      setCategoryRulePreview({ ...preview, tenantId });
+    } catch (error) {
+      setActionError(errorCode(error));
+    } finally {
+      setBusy("");
+    }
+  };
+
   const budgets = data?.budgets?.budgets ?? [];
   const currencies = data?.cashflow?.currencies ?? [];
   const plans = data?.recurring?.plans ?? [];
   const occurrences = data?.recurring?.occurrences ?? [];
   const goals = data?.savings?.goals ?? [];
+  const categoryRules = data?.rules?.rules ?? [];
 
   if (loading && !data) {
     return <p className="life-notice" role="status">{text.loading}</p>;
@@ -427,6 +585,7 @@ const FinancePlanningPanel = ({
           ["cashflow", text.cashflow],
           ["recurring", text.recurring],
           ["goals", text.goals],
+          ["rules", text.categoryRules],
         ].map(([key, label]) => (
           <button
             aria-current={section === key ? "page" : undefined}
@@ -648,6 +807,308 @@ const FinancePlanningPanel = ({
               <Button disabled={busy === "recurring"} type="submit">{text.createRecurring}</Button>
             </form>
           )}
+        </div>
+      )}
+
+      {section === "rules" && (
+        <div className="life-finance-planning__content">
+              {isOwner && (
+                <form
+                  className="life-finance-form life-finance-planning__form"
+                  onSubmit={submitCategoryRule}
+                >
+                  <TextField label={text.ruleName} name="ruleName" required />
+                  <TextField
+                    defaultValue="100"
+                    label={text.priority}
+                    max="10000"
+                    min="0"
+                    name="priority"
+                    required
+                    type="number"
+                  />
+                  <label className="life-field">
+                    <span className="life-field__label">{text.destinationCategory}</span>
+                    <select className="life-input" name="categoryId" required>
+                      <option value="">{text.chooseCategory}</option>
+                      {activeCategories.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name} · {category.kind}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <fieldset className="life-finance-planning__allocations">
+                    <legend>{text.condition} (AND)</legend>
+                    {ruleConditions.map((condition, index) => (
+                      <div className="life-finance-planning__allocation" key={`new-rule-${index}`}>
+                        <select
+                          aria-label={text.condition}
+                          className="life-input"
+                          onChange={(event) => {
+                            const field = event.target.value;
+                            const operator = field === "description"
+                              ? "contains"
+                              : field === "counterparty"
+                                ? "contains"
+                                : "equals";
+                            setRuleConditions((current) => current.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { field, operator, value: "" }
+                                : item,
+                            ));
+                          }}
+                          value={condition.field}
+                        >
+                          <option value="description">{text.fieldDescription}</option>
+                          <option value="counterparty">{text.fieldCounterparty}</option>
+                          <option value="accountId">{text.fieldAccount}</option>
+                          <option value="origin">{text.fieldOrigin}</option>
+                        </select>
+                        <select
+                          aria-label={text.condition}
+                          className="life-input"
+                          onChange={(event) => setRuleConditions((current) => current.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, operator: event.target.value } : item,
+                          ))}
+                          value={condition.operator}
+                        >
+                          {(condition.field === "description"
+                            ? ["contains", "exact"]
+                            : [condition.field === "counterparty" ? "contains" : "equals"]
+                          ).map((operator) => <option key={operator} value={operator}>{text[operator]}</option>)}
+                        </select>
+                        {condition.field === "accountId" ? (
+                          <select
+                            aria-label={text.fieldAccount}
+                            className="life-input"
+                            onChange={(event) => setRuleConditions((current) => current.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, value: event.target.value } : item,
+                            ))}
+                            value={condition.value}
+                          >
+                            <option value="">{text.noAccount}</option>
+                            {activeAccounts.map((account) => (
+                              <option key={account.id} value={account.id}>{account.name}</option>
+                            ))}
+                          </select>
+                        ) : condition.field === "origin" ? (
+                          <select
+                            aria-label={text.fieldOrigin}
+                            className="life-input"
+                            onChange={(event) => setRuleConditions((current) => current.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, value: event.target.value } : item,
+                            ))}
+                            value={condition.value}
+                          >
+                            <option value="">—</option>
+                            <option value="manual">{text.originManual}</option>
+                            <option value="import">{text.originImport}</option>
+                            <option value="bank_sync">{text.originBankSync}</option>
+                          </select>
+                        ) : (
+                          <TextField
+                            aria-label={text.condition}
+                            label={text.condition}
+                            maxLength={160}
+                            name={`rule-condition-${index}`}
+                            onChange={(event) => setRuleConditions((current) => current.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, value: event.target.value } : item,
+                            ))}
+                            required
+                            value={condition.value}
+                          />
+                        )}
+                        {index > 0 && (
+                          <Button
+                            onClick={() => setRuleConditions((current) =>
+                              current.filter((_, itemIndex) => itemIndex !== index),
+                            )}
+                            variant="ghost"
+                          >
+                            {text.removeAllocation}
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    <Button
+                      disabled={ruleConditions.length >= 5}
+                      onClick={() => setRuleConditions((current) => [
+                        ...current,
+                        { field: "description", operator: "contains", value: "" },
+                      ])}
+                      variant="secondary"
+                    >
+                      {text.addCondition}
+                    </Button>
+                  </fieldset>
+                  <Button disabled={busy === "category-rule"} type="submit">{text.createRule}</Button>
+                </form>
+              )}
+              {categoryRules.map((rule) => (
+                <article className="life-finance-panel life-finance-planning__card" key={rule.id}>
+                  {isOwner ? (
+                    <form
+                      className="life-finance-form"
+                      onSubmit={(event) => submitCategoryRuleEdit(event, rule)}
+                    >
+                      <TextField defaultValue={rule.name} label={text.ruleName} name="name" required />
+                      <TextField
+                        defaultValue={rule.priority}
+                        label={text.priority}
+                        max="10000"
+                        min="0"
+                        name="priority"
+                        required
+                        type="number"
+                      />
+                      <label className="life-field">
+                        <span className="life-field__label">{text.destinationCategory}</span>
+                        <select className="life-input" defaultValue={rule.categoryId} name="categoryId">
+                          {activeCategories.filter((category) => category.kind === rule.kind).map((category) => (
+                            <option key={category.id} value={category.id}>{category.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <fieldset className="life-finance-planning__allocations">
+                        <legend>{text.condition} (AND)</legend>
+                        {rule.conditions.map((condition, index) => (
+                          <TextField
+                            key={`${rule.id}-${index}`}
+                            defaultValue={condition.value}
+                            label={`${text[`field${condition.field[0].toUpperCase()}${condition.field.slice(1)}`] || condition.field} · ${text[condition.operator]}`}
+                            maxLength={160}
+                            name={`edit-condition-${index}`}
+                            required
+                          />
+                        ))}
+                      </fieldset>
+                      <Button disabled={busy === `edit-rule-${rule.id}`} type="submit">{text.saveRule}</Button>
+                      <Button
+                        disabled={busy === `toggle-rule-${rule.id}`}
+                        onClick={() => void runAction(
+                          `toggle-rule-${rule.id}`,
+                          () => financeApi.updateCategoryRule(tenantId, rule.id, { active: !rule.active }),
+                        )}
+                        type="button"
+                        variant="secondary"
+                      >
+                        {rule.active ? text.deactivate : text.activate}
+                      </Button>
+                    </form>
+                  ) : (
+                    <>
+                      <h3>{rule.name}</h3>
+                      <p>{rule.active ? text.activate : text.deactivate} · {text.priority}: {rule.priority}</p>
+                    </>
+                  )}
+                </article>
+              ))}
+              {isOwner && (
+                <form
+                  className="life-finance-form life-finance-planning__form"
+                  onSubmit={previewCategoryRuleChanges}
+                >
+                  <h3>{text.previewReclassification}</h3>
+                  <p>{text.previewLimit}</p>
+                  <TextField defaultValue={`${month}-01`} label={text.fromDate} name="from" required type="date" />
+                  <TextField
+                    defaultValue={(() => {
+                      const end = new Date(`${month}-01T00:00:00.000Z`);
+                      end.setUTCMonth(end.getUTCMonth() + 1);
+                      end.setUTCDate(0);
+                      return end.toISOString().slice(0, 10);
+                    })()}
+                    label={text.toDate}
+                    name="to"
+                    required
+                    type="date"
+                  />
+                  <label className="life-field">
+                    <span className="life-field__label">{text.categoryRules}</span>
+                    <select
+                      className="life-input"
+                      multiple
+                      onChange={(event) => setSelectedRuleIds(
+                        [...event.target.selectedOptions].map((option) => option.value),
+                      )}
+                      value={selectedRuleIds}
+                    >
+                      {categoryRules.filter((rule) => rule.active).map((rule) => (
+                        <option key={rule.id} value={rule.id}>{rule.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="life-field">
+                    <span className="life-field__label">{text.account}</span>
+                    <select className="life-input" name="accountId">
+                      <option value="">{text.noAccount}</option>
+                      {activeAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="life-field">
+                    <input
+                      checked={includeManual}
+                      onChange={(event) => setIncludeManual(event.target.checked)}
+                      type="checkbox"
+                    />
+                    <span className="life-field__label">{text.includeManual}</span>
+                  </label>
+                  <Button disabled={busy === "rule-preview"} type="submit">{text.previewReclassification}</Button>
+                </form>
+              )}
+              {visibleCategoryRulePreview && (
+                <article className="life-finance-panel life-finance-planning__card" aria-live="polite">
+                  <h3>{text.previewReclassification}</h3>
+                  {visibleCategoryRulePreview.changes.length ? (
+                    <div className="life-table-scroll">
+                      <table className="life-table">
+                        <thead><tr>
+                          <th>{text.fromDate}</th>
+                          <th>{text.description}</th>
+                          <th>{text.previousCategory}</th>
+                          <th>{text.proposedCategory}</th>
+                          <th>{text.rule}</th>
+                        </tr></thead>
+                        <tbody>
+                          {visibleCategoryRulePreview.changes.map((change) => (
+                            <tr key={change.transactionId}>
+                              <td>{change.bookingDate}</td>
+                              <td>{change.description}</td>
+                              <td>{change.previousCategoryId || "—"}</td>
+                              <td>{categoryNames.get(change.proposedCategoryId) || change.proposedCategoryId}</td>
+                              <td>{change.ruleName}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : <p>{text.noPreviewChanges}</p>}
+                  {visibleCategoryRulePreview.changes.length > 0 && (
+                    <Button
+                      disabled={busy === "rule-confirm"}
+                      onClick={() => void runAction(
+                        "rule-confirm",
+                        async () => {
+                          const result = await financeApi.confirmCategoryRules(
+                            tenantId,
+                            visibleCategoryRulePreview.id,
+                            makeIdempotencyKey(),
+                          );
+                          setCategoryRulePreview(null);
+                          setNotice(`${text.changed}: ${result.updated}`);
+                        },
+                      )}
+                    >
+                      {text.confirmReclassification}
+                    </Button>
+                  )}
+                </article>
+              )}
+        </div>
+      )}
+      {section === "recurring" && (
+        <div className="life-finance-planning__content">
           {plans.length > 0 && <ul className="life-finance-planning__list">
             {plans.map((plan) => (
               <li key={plan.id}>

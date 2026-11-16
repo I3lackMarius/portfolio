@@ -23,6 +23,7 @@ const financeTransactionSchema = new Schema(
     description: { type: String, required: true, trim: true, maxlength: 500 },
     counterparty: { type: String, trim: true, maxlength: 160 },
     categoryId: { type: String },
+    categoryOrigin: { type: String, enum: ['manual', 'rule'] },
     cashflowKind: { type: String, enum: ['income', 'expense', null], default: null },
     cashflowMinor: { type: Number, default: 0 },
     status: {

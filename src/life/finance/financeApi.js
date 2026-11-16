@@ -258,6 +258,50 @@ export const financeApi = {
       .then(({ data }) => data);
   },
 
+  listCategoryRules(tenantId, signal) {
+    return api
+      .get("/life/v1/finance/category-rules", tenantConfig(tenantId, signal))
+      .then(({ data }) => data);
+  },
+
+  createCategoryRule(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/category-rules",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  updateCategoryRule(tenantId, ruleId, payload) {
+    return api
+      .patch(`/life/v1/finance/category-rules/${ruleId}`, payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  previewCategoryRules(tenantId, payload) {
+    return api
+      .post(
+        "/life/v1/finance/category-rules/retroactive/preview",
+        payload,
+        { params: { tenantId } },
+      )
+      .then(({ data }) => data);
+  },
+
+  confirmCategoryRules(tenantId, previewId, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/category-rules/retroactive/confirm",
+        { previewId },
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
   createTransaction(tenantId, payload, idempotencyKey) {
     return api
       .post(
