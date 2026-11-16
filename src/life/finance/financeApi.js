@@ -34,19 +34,56 @@ export const financeApi = {
     };
   },
 
-  async loadBalanceSheet(tenantId, { asOf, signal }) {
+  async loadBalanceSheet(
+    tenantId,
+    { asOf, reportingCurrency, signal },
+  ) {
     const config = tenantConfig(tenantId, signal);
     const params = { tenantId, asOf, includeArchived: true };
-    const [netWorth, assets, liabilities] = await Promise.all([
-      api.get("/life/v1/finance/net-worth", { ...config, params: { tenantId, asOf } }),
+    const [netWorth, assets, liabilities, transactions, fxRates] = await Promise.all([
+      api.get("/life/v1/finance/net-worth", {
+        ...config,
+        params: { tenantId, asOf, reportingCurrency },
+      }),
       api.get("/life/v1/finance/assets", { ...config, params }),
       api.get("/life/v1/finance/liabilities", { ...config, params }),
+      api.get("/life/v1/finance/transactions", {
+        ...config,
+        params: { tenantId, limit: 100 },
+      }),
+      api.get("/life/v1/finance/fx-rates", {
+        ...config,
+        params: { tenantId, asOf },
+      }),
     ]);
     return {
       netWorth: netWorth.data,
       assets: assets.data.assets,
       liabilities: liabilities.data.liabilities,
+      transactions: transactions.data.transactions,
+      nextTransactionCursor: transactions.data.nextCursor,
+      fxRates: fxRates.data.rates,
     };
+  },
+
+  createMortgagePayment(tenantId, liabilityId, payload, idempotencyKey) {
+    return api
+      .post(
+        `/life/v1/finance/liabilities/${liabilityId}/mortgage-payments`,
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
+  },
+
+  createFxRate(tenantId, payload, idempotencyKey) {
+    return api
+      .post(
+        "/life/v1/finance/fx-rates",
+        payload,
+        idempotencyConfig(tenantId, idempotencyKey),
+      )
+      .then(({ data }) => data);
   },
 
   loadInvestments(tenantId, { asOf, signal }) {

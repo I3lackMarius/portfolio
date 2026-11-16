@@ -59,6 +59,9 @@ const serializeTransaction = (transaction) => ({
   ...(transaction.reversalOfTransactionId
     ? { reversalOfTransactionId: String(transaction.reversalOfTransactionId) }
     : {}),
+  ...(transaction.mortgagePaymentId
+    ? { mortgagePaymentId: String(transaction.mortgagePaymentId) }
+    : {}),
   ...(transaction.correctedFromTransactionId
     ? {
         correctedFromTransactionId: String(
@@ -486,6 +489,9 @@ export const financeTransactionService = {
       tenantId,
       transactionId,
     );
+    if (original?.mortgagePaymentId) {
+      throw financeError(409, 'FINANCE_MORTGAGE_PAYMENT_LOCKED');
+    }
     if (!original) throw financeError(404, 'FINANCE_TRANSACTION_NOT_FOUND');
     const bookingDate = req.body?.bookingDate
       ? requireDateOnly(req.body.bookingDate, 'bookingDate')
@@ -519,6 +525,9 @@ export const financeTransactionService = {
         );
         if (!current || current.status !== 'booked' || current.transferId) {
           throw financeError(409, 'FINANCE_TRANSACTION_NOT_REVERSIBLE');
+        }
+        if (current.mortgagePaymentId) {
+          throw financeError(409, 'FINANCE_MORTGAGE_PAYMENT_LOCKED');
         }
         const ledgerAccount = await financeAccountRepository.bumpLedgerRevision(
           tenantId,
@@ -597,6 +606,9 @@ export const financeTransactionService = {
       tenantId,
       transactionId,
     );
+    if (original?.mortgagePaymentId) {
+      throw financeError(409, 'FINANCE_MORTGAGE_PAYMENT_LOCKED');
+    }
     if (!original) throw financeError(404, 'FINANCE_TRANSACTION_NOT_FOUND');
     const input = parseManualInput(
       { ...req.body, accountId: String(original.accountId) },
@@ -651,7 +663,12 @@ export const financeTransactionService = {
           transactionId,
           { session },
         );
-        if (!current || current.status !== 'booked' || current.transferId) {
+        if (
+          !current ||
+          current.status !== 'booked' ||
+          current.transferId ||
+          current.mortgagePaymentId
+        ) {
           throw financeError(409, 'FINANCE_TRANSACTION_NOT_CORRECTABLE');
         }
         const account = await financeAccountRepository.findByTenantAndId(

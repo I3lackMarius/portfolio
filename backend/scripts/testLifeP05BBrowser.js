@@ -554,7 +554,6 @@ const runOwnerScenario = async () => {
     description: "Synthetic rule market",
     category: false,
   });
-
   await tabs.getByRole("button", { name: "Import", exact: true }).click();
   const importPanel = page.locator(".life-finance-import");
   await importPanel.getByLabel("Target account").selectOption({
@@ -922,6 +921,13 @@ const runOwnerScenario = async () => {
     .locator('#life-navigation a[href="/private/modules/finance"]')
     .click();
   await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  await tabs.getByRole("button", { name: "Movements", exact: true }).click();
+  await createMovement({
+    kind: "expense",
+    amount: "100.00",
+    description: "Synthetic mortgage installment",
+    category: false,
+  });
   await page
     .locator(".life-finance-tabs")
     .getByRole("button", { name: "Net worth", exact: true })
@@ -941,6 +947,7 @@ const runOwnerScenario = async () => {
   await assetForm.getByLabel("Name").fill("Synthetic home");
   await assetForm.getByLabel("Type").selectOption("property");
   await assetForm.getByLabel("Currency").fill("EUR");
+  await assetForm.getByLabel("Ownership share").fill("50");
   await assetForm.getByLabel("Value").fill("50000.00");
   await assetForm.getByLabel("Valuation date").fill(yesterday);
   const createAssetResponse = page.waitForResponse(
@@ -955,7 +962,7 @@ const runOwnerScenario = async () => {
     .filter({ hasText: "Synthetic home" });
   await assetRecord
     .locator(".life-net-worth-record__heading > strong")
-    .filter({ hasText: "€50,000.00" })
+    .filter({ hasText: "€25,000.00" })
     .waitFor();
 
   await assetRecord.getByText("Add valuation", { exact: true }).click();
@@ -971,8 +978,9 @@ const runOwnerScenario = async () => {
   assert.equal((await addValuationResponse).status(), 201);
   await assetRecord
     .locator(".life-net-worth-record__heading > strong")
-    .filter({ hasText: "€51,000.00" })
+    .filter({ hasText: "€25,500.00" })
     .waitFor();
+  await assetRecord.getByText("Total property value: €51,000.00").waitFor();
   await assetRecord.getByText("Valuation history", { exact: true }).click();
   await assetRecord.locator(".life-net-worth-history li").nth(1).waitFor();
 
@@ -983,6 +991,10 @@ const runOwnerScenario = async () => {
   await liabilityForm.getByLabel("Currency").fill("EUR");
   await liabilityForm.getByLabel("Outstanding balance").fill("20000.00");
   await liabilityForm.getByLabel("Valuation date").fill(today);
+  await liabilityForm.getByLabel("Annual interest rate (%)").fill("4.5");
+  await liabilityForm.getByLabel("Monthly payment").fill("1000.00");
+  await liabilityForm.getByLabel("Term (months)").fill("240");
+  await liabilityForm.getByLabel("Loan start date").fill(today);
   const createLiabilityResponse = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.endsWith("/finance/liabilities") &&
@@ -990,9 +1002,68 @@ const runOwnerScenario = async () => {
   );
   await liabilityForm.getByRole("button", { name: "Save", exact: true }).click();
   assert.equal((await createLiabilityResponse).status(), 201);
-  await liabilitySection
+  const mortgageRecord = liabilitySection
+    .locator(".life-net-worth-record")
+    .filter({ hasText: "Synthetic mortgage" });
+  await mortgageRecord
     .getByRole("heading", { name: "Synthetic mortgage", exact: true })
     .waitFor();
+  await mortgageRecord.getByText("Indicative amortization", { exact: true }).waitFor();
+  await mortgageRecord
+    .getByText("Link an existing ledger movement", { exact: true })
+    .click();
+  const mortgagePaymentForm = mortgageRecord
+    .locator("details")
+    .filter({ hasText: "Link an existing ledger movement" })
+    .locator("form");
+  const paymentOptions = mortgagePaymentForm.locator(
+    'select[name="transactionId"] option',
+  );
+  const paymentOptionData = await paymentOptions.evaluateAll((options) =>
+    options.map((option) => ({
+      label: option.textContent || "",
+      value: option.value,
+    })),
+  );
+  const mortgageOption = paymentOptionData.find(({ label }) =>
+    label.includes("Synthetic mortgage installment"),
+  );
+  assert.ok(mortgageOption, JSON.stringify(paymentOptionData));
+  const mortgageTransactionId = mortgageOption.value;
+  assert.ok(mortgageTransactionId);
+  await mortgagePaymentForm
+    .locator('select[name="transactionId"]')
+    .selectOption(mortgageTransactionId);
+  await mortgagePaymentForm.getByLabel("Principal").fill("80.00");
+  await mortgagePaymentForm.getByLabel("Interest").fill("18.00");
+  await mortgagePaymentForm.getByLabel("Fees").fill("2.00");
+  const createMortgagePaymentResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/mortgage-payments") &&
+      response.request().method() === "POST",
+  );
+  await mortgagePaymentForm
+    .getByRole("button", { name: "Link payment", exact: true })
+    .click();
+  assert.equal((await createMortgagePaymentResponse).status(), 201);
+  await mortgageRecord
+    .getByText("Linked payments", { exact: true })
+    .click();
+  await mortgageRecord.getByText(/Principal: €80\.00/).waitFor();
+
+  const fxForm = netWorthPanel.locator(".life-net-worth__fx form");
+  await fxForm.getByLabel("Base currency").fill("EUR");
+  await fxForm.getByLabel("Quote currency").fill("USD");
+  await fxForm.getByLabel("Rate (1 base = quote)").fill("1.1");
+  await fxForm.getByLabel("Effective date").fill(today);
+  const createFxRateResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/finance/fx-rates") &&
+      response.request().method() === "POST",
+  );
+  await fxForm.getByRole("button", { name: "Add exchange rate" }).click();
+  assert.equal((await createFxRateResponse).status(), 201);
+  await netWorthPanel.getByText("1 EUR = 1.1 USD", { exact: true }).waitFor();
 
   await tabs.getByRole("button", { name: "Investments", exact: true }).click();
   const investmentsPanel = page.locator(".life-investments");

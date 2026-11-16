@@ -11,7 +11,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 0,
       "consoleErrors": 2
     },
     {
@@ -25,7 +25,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 0,
       "consoleErrors": 2
     },
     {
@@ -39,7 +39,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 0,
       "consoleErrors": 2
     },
     {
@@ -53,7 +53,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 0,
       "consoleErrors": 2
     },
     {
@@ -81,7 +81,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 2,
       "consoleErrors": 2
     },
     {
@@ -95,7 +95,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 3,
       "consoleErrors": 2
     },
     {
@@ -109,7 +109,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 3,
       "consoleErrors": 2
     },
     {
@@ -123,7 +123,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -137,7 +137,7 @@
       "theme": "light",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -151,7 +151,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -165,7 +165,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -179,7 +179,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -193,7 +193,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -207,7 +207,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -221,7 +221,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -235,7 +235,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -249,7 +249,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -263,7 +263,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     },
     {
@@ -277,7 +277,7 @@
       "theme": "dark",
       "pageErrors": 0,
       "failedRequests": 0,
-      "cancelledRequests": 1,
+      "cancelledRequests": 4,
       "consoleErrors": 2
     }
   ],
@@ -292,7 +292,7 @@
     "theme": "dark",
     "pageErrors": 0,
     "failedRequests": 0,
-    "cancelledRequests": 1,
+    "cancelledRequests": 4,
     "consoleErrors": 2
   },
   "sectionMeasurements": [
@@ -329,7 +329,7 @@
       "panelRight": 304,
       "panelScrollWidth": 288,
       "panelClientWidth": 288,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "drawer",
@@ -351,7 +351,7 @@
       "panelScrollWidth": 288,
       "panelClientWidth": 288,
       "formCount": 3,
-      "tableCount": 0,
+      "tableCount": 1,
       "chartCount": 0,
       "navigationMode": "drawer",
       "theme": "light",
@@ -413,7 +413,7 @@
       "panelRight": 374,
       "panelScrollWidth": 358,
       "panelClientWidth": 358,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "drawer",
@@ -435,7 +435,7 @@
       "panelScrollWidth": 358,
       "panelClientWidth": 358,
       "formCount": 3,
-      "tableCount": 0,
+      "tableCount": 1,
       "chartCount": 0,
       "navigationMode": "drawer",
       "theme": "light",
@@ -497,7 +497,7 @@
       "panelRight": 414,
       "panelScrollWidth": 398,
       "panelClientWidth": 398,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "drawer",
@@ -581,7 +581,7 @@
       "panelRight": 744.96875,
       "panelScrollWidth": 646,
       "panelClientWidth": 646,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "compact",
@@ -665,7 +665,7 @@
       "panelRight": 795.40625,
       "panelScrollWidth": 695,
       "panelClientWidth": 695,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "compact",
@@ -749,7 +749,7 @@
       "panelRight": 993.28125,
       "panelScrollWidth": 887,
       "panelClientWidth": 887,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "compact",
@@ -833,7 +833,7 @@
       "panelRight": 1241.609375,
       "panelScrollWidth": 983,
       "panelClientWidth": 983,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -917,7 +917,7 @@
       "panelRight": 1400,
       "panelScrollWidth": 1140,
       "panelClientWidth": 1140,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -1001,7 +1001,7 @@
       "panelRight": 1880,
       "panelScrollWidth": 1620,
       "panelClientWidth": 1620,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -1085,7 +1085,7 @@
       "panelRight": 2520,
       "panelScrollWidth": 2260,
       "panelClientWidth": 2260,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -1169,7 +1169,7 @@
       "panelRight": 304,
       "panelScrollWidth": 288,
       "panelClientWidth": 288,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "drawer",
@@ -1191,7 +1191,7 @@
       "panelScrollWidth": 288,
       "panelClientWidth": 288,
       "formCount": 3,
-      "tableCount": 0,
+      "tableCount": 1,
       "chartCount": 0,
       "navigationMode": "drawer",
       "theme": "dark",
@@ -1253,7 +1253,7 @@
       "panelRight": 374,
       "panelScrollWidth": 358,
       "panelClientWidth": 358,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "drawer",
@@ -1337,7 +1337,7 @@
       "panelRight": 414,
       "panelScrollWidth": 398,
       "panelClientWidth": 398,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "drawer",
@@ -1359,7 +1359,7 @@
       "panelScrollWidth": 398,
       "panelClientWidth": 398,
       "formCount": 3,
-      "tableCount": 0,
+      "tableCount": 1,
       "chartCount": 0,
       "navigationMode": "drawer",
       "theme": "dark",
@@ -1421,7 +1421,7 @@
       "panelRight": 744.96875,
       "panelScrollWidth": 646,
       "panelClientWidth": 646,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "compact",
@@ -1443,7 +1443,7 @@
       "panelScrollWidth": 646,
       "panelClientWidth": 646,
       "formCount": 3,
-      "tableCount": 0,
+      "tableCount": 1,
       "chartCount": 0,
       "navigationMode": "compact",
       "theme": "dark",
@@ -1505,7 +1505,7 @@
       "panelRight": 795.40625,
       "panelScrollWidth": 695,
       "panelClientWidth": 695,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "compact",
@@ -1527,7 +1527,7 @@
       "panelScrollWidth": 695,
       "panelClientWidth": 695,
       "formCount": 3,
-      "tableCount": 0,
+      "tableCount": 1,
       "chartCount": 0,
       "navigationMode": "compact",
       "theme": "dark",
@@ -1589,7 +1589,7 @@
       "panelRight": 993.28125,
       "panelScrollWidth": 887,
       "panelClientWidth": 887,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "compact",
@@ -1673,7 +1673,7 @@
       "panelRight": 1241.609375,
       "panelScrollWidth": 983,
       "panelClientWidth": 983,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -1757,7 +1757,7 @@
       "panelRight": 1400,
       "panelScrollWidth": 1140,
       "panelClientWidth": 1140,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -1841,7 +1841,7 @@
       "panelRight": 1880,
       "panelScrollWidth": 1620,
       "panelClientWidth": 1620,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -1925,7 +1925,7 @@
       "panelRight": 2520,
       "panelScrollWidth": 2260,
       "panelClientWidth": 2260,
-      "formCount": 4,
+      "formCount": 6,
       "tableCount": 0,
       "chartCount": 0,
       "navigationMode": "desktop",
@@ -1977,30 +1977,255 @@
       "failedRequests": 0
     }
   ],
+  "categoryRuleMeasurements": [
+    {
+      "innerWidth": 320,
+      "documentWidth": 320,
+      "panelLeft": 16,
+      "panelWidth": 288,
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 390,
+      "documentWidth": 390,
+      "panelLeft": 16,
+      "panelWidth": 358,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 430,
+      "documentWidth": 430,
+      "panelLeft": 16,
+      "panelWidth": 398,
+      "viewport": {
+        "width": 430,
+        "height": 932
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 768,
+      "documentWidth": 768,
+      "panelLeft": 99.03125,
+      "panelWidth": 645.9375,
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 820,
+      "documentWidth": 820,
+      "panelLeft": 100.59375,
+      "panelWidth": 694.8125,
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 1024,
+      "documentWidth": 1024,
+      "panelLeft": 106.71875,
+      "panelWidth": 886.5625,
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 1280,
+      "documentWidth": 1280,
+      "panelLeft": 258.390625,
+      "panelWidth": 983.21875,
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 1440,
+      "documentWidth": 1440,
+      "panelLeft": 260,
+      "panelWidth": 1140,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 1920,
+      "documentWidth": 1920,
+      "panelLeft": 260,
+      "panelWidth": 1620,
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 2560,
+      "documentWidth": 2560,
+      "panelLeft": 260,
+      "panelWidth": 2260,
+      "viewport": {
+        "width": 2560,
+        "height": 1440
+      },
+      "theme": "light"
+    },
+    {
+      "innerWidth": 320,
+      "documentWidth": 320,
+      "panelLeft": 16,
+      "panelWidth": 288,
+      "viewport": {
+        "width": 320,
+        "height": 568
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 390,
+      "documentWidth": 390,
+      "panelLeft": 16,
+      "panelWidth": 358,
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 430,
+      "documentWidth": 430,
+      "panelLeft": 16,
+      "panelWidth": 398,
+      "viewport": {
+        "width": 430,
+        "height": 932
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 768,
+      "documentWidth": 768,
+      "panelLeft": 99.03125,
+      "panelWidth": 645.9375,
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 820,
+      "documentWidth": 820,
+      "panelLeft": 100.59375,
+      "panelWidth": 694.8125,
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 1024,
+      "documentWidth": 1024,
+      "panelLeft": 106.71875,
+      "panelWidth": 886.5625,
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 1280,
+      "documentWidth": 1280,
+      "panelLeft": 258.390625,
+      "panelWidth": 983.21875,
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 1440,
+      "documentWidth": 1440,
+      "panelLeft": 260,
+      "panelWidth": 1140,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 1920,
+      "documentWidth": 1920,
+      "panelLeft": 260,
+      "panelWidth": 1620,
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "theme": "dark"
+    },
+    {
+      "innerWidth": 2560,
+      "documentWidth": 2560,
+      "panelLeft": 260,
+      "panelWidth": 2260,
+      "viewport": {
+        "width": 2560,
+        "height": 1440
+      },
+      "theme": "dark"
+    }
+  ],
   "diagnostics": {
     "pageErrors": [],
     "failedRequests": [],
     "cancelledRequests": [
-      "GET /laptop_holoscreen/scene.gltf: net::ERR_ABORTED",
-      "GET /assets/github.png: net::ERR_ABORTED",
-      "GET /assets/company/sea.png: net::ERR_ABORTED",
-      "GET /assets/free.jpeg: net::ERR_ABORTED",
-      "GET /assets/company/leonardo.png: net::ERR_ABORTED",
-      "GET /assets/PERNappDemoFrontend.gif: net::ERR_ABORTED",
-      "GET /assets/tech/reactjs.png: net::ERR_ABORTED",
-      "GET /assets/tech/automation.png: net::ERR_ABORTED",
-      "GET /assets/company/autoware.png: net::ERR_ABORTED",
-      "GET /assets/menu.svg: net::ERR_ABORTED",
-      "GET /assets/tech/nodejs.png: net::ERR_ABORTED",
-      "GET /GB/flat/24.png: net::ERR_ABORTED",
-      "GET /assets/tech/DB.png: net::ERR_ABORTED",
-      "GET /assets/photocard.gif: net::ERR_ABORTED",
-      "GET /assets/company/Esker.png: net::ERR_ABORTED",
-      "GET /assets/company/stema.png: net::ERR_ABORTED",
+      "GET /api/life/v1/finance/investments/6afb4dff8c5a92435b7ef0df/operations: net::ERR_ABORTED",
+      "GET /api/life/v1/finance/investments/6afb4dff8c5a92435b7ef0df/operations: net::ERR_ABORTED",
+      "GET /api/life/v1/finance/investments/6afb4dff8c5a92435b7ef0df/operations: net::ERR_ABORTED",
+      "GET /api/life/v1/finance/investments/6afb4dff8c5a92435b7ef0df/operations: net::ERR_ABORTED",
       "GET /assets/company/bandera.png: net::ERR_ABORTED",
-      "GET /assets/tech/pern.webp: net::ERR_ABORTED",
-      "GET /assets/WantYou.jpg: net::ERR_ABORTED",
+      "GET /assets/menu.svg: net::ERR_ABORTED",
+      "GET /assets/tech/DB.png: net::ERR_ABORTED",
       "GET /assets/ProfilePic.jpg: net::ERR_ABORTED",
+      "GET /assets/company/sea.png: net::ERR_ABORTED",
+      "GET /GB/flat/24.png: net::ERR_ABORTED",
+      "GET /assets/WantYou.jpg: net::ERR_ABORTED",
+      "GET /assets/github.png: net::ERR_ABORTED",
+      "GET /assets/tech/reactjs.png: net::ERR_ABORTED",
+      "GET /assets/free.jpeg: net::ERR_ABORTED",
+      "GET /assets/tech/automation.png: net::ERR_ABORTED",
+      "GET /assets/company/stema.png: net::ERR_ABORTED",
+      "GET /assets/PERNappDemoFrontend.gif: net::ERR_ABORTED",
+      "GET /assets/company/leonardo.png: net::ERR_ABORTED",
+      "GET /assets/tech/nodejs.png: net::ERR_ABORTED",
+      "GET /assets/company/Esker.png: net::ERR_ABORTED",
+      "GET /assets/tech/pern.webp: net::ERR_ABORTED",
+      "GET /assets/company/autoware.png: net::ERR_ABORTED",
+      "GET /assets/photocard.gif: net::ERR_ABORTED",
       "GET /api/life/v1/context: net::ERR_ABORTED"
     ],
     "consoleErrorCount": 6,

@@ -35,6 +35,9 @@ export const createFinanceBalanceSheetService = ({
   kinds,
   allowZero,
   repository,
+  additionalAllowedFields = [],
+  parseAdditionalFields,
+  revisionField,
 }) => {
   const findRecord = (tenantId, id, options) =>
     repository[`find${entityName}ByTenantAndId`](tenantId, id, options);
@@ -82,6 +85,8 @@ export const createFinanceBalanceSheetService = ({
       kinds,
       amountField: amountInputField,
       allowZero,
+      additionalAllowedFields,
+      parseAdditionalFields,
     });
     const keyHash = balanceSheetIdempotencyHash(req);
     const inputHash = balanceSheetRequestHash(input);
@@ -102,6 +107,7 @@ export const createFinanceBalanceSheetService = ({
             name: input.name,
             kind: input.kind,
             currency: input.currency,
+            ...(input.recordFields ?? {}),
             status: 'active',
             createdBy: userId,
             updatedBy: userId,
@@ -206,6 +212,12 @@ export const createFinanceBalanceSheetService = ({
         if (current.status !== 'active') {
           throw financeError(409, 'FINANCE_RECORD_ARCHIVED');
         }
+        if (revisionField) {
+          const bumped = await repository[
+            `bump${entityName}Revision`
+          ](tenantId, id, current[revisionField], session, userId);
+          if (!bumped) throw financeError(409, 'FINANCE_RECORD_CHANGED');
+        }
         const created = await createValuation(
           {
             tenantId,
@@ -303,6 +315,13 @@ export const createFinanceBalanceSheetService = ({
       }
       if (latest.updatedAt.getTime() !== current.updatedAt.getTime()) {
         throw financeError(409, 'FINANCE_RECORD_CHANGED');
+      }
+      if (revisionField) {
+        const bumped = await repository[
+          `bump${entityName}Revision`
+        ](tenantId, id, latest[revisionField], session, userId);
+        if (!bumped) throw financeError(409, 'FINANCE_RECORD_CHANGED');
+        latest[revisionField] = bumped[revisionField];
       }
       for (const { field, after } of changes) latest[field] = after;
       latest.updatedBy = userId;

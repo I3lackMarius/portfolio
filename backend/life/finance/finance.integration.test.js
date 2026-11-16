@@ -35,6 +35,8 @@ let FinanceAsset;
 let FinanceAssetValuation;
 let FinanceLiability;
 let FinanceLiabilityValuation;
+let FinanceMortgagePayment;
+let FinanceFxRate;
 let FinanceInvestmentPortfolio;
 let FinanceInvestmentOperation;
 let FinanceInvestmentValuation;
@@ -166,6 +168,8 @@ before(
       FinanceAssetValuation,
       FinanceLiability,
       FinanceLiabilityValuation,
+      FinanceMortgagePayment,
+      FinanceFxRate,
       FinanceInvestmentPortfolio,
       FinanceInvestmentOperation,
       FinanceInvestmentValuation,
@@ -231,6 +235,12 @@ before(
       import('./models/financeLiabilityValuationSchema.js').then(
         (module) => module.default,
       ),
+      import('./models/financeMortgagePaymentSchema.js').then(
+        (module) => module.default,
+      ),
+      import('./models/financeFxRateSchema.js').then(
+        (module) => module.default,
+      ),
       import('./models/financeInvestmentPortfolioSchema.js').then(
         (module) => module.default,
       ),
@@ -267,6 +277,8 @@ before(
         FinanceAssetValuation,
         FinanceLiability,
         FinanceLiabilityValuation,
+        FinanceMortgagePayment,
+        FinanceFxRate,
         FinanceInvestmentPortfolio,
         FinanceInvestmentOperation,
         FinanceInvestmentValuation,
@@ -308,6 +320,8 @@ beforeEach(async () => {
     FinanceAssetValuation.deleteMany({}),
     FinanceLiability.deleteMany({}),
     FinanceLiabilityValuation.deleteMany({}),
+    FinanceMortgagePayment.deleteMany({}),
+    FinanceFxRate.deleteMany({}),
     FinanceInvestmentPortfolio.deleteMany({}),
     FinanceInvestmentOperation.deleteMany({}),
     FinanceInvestmentValuation.deleteMany({}),
@@ -632,6 +646,216 @@ test('balance sheet keeps valuation history, currencies, tenant access and net w
       liabilityId: liability.id,
     }),
     2,
+  );
+});
+
+test('mortgage payments reconcile to existing ledger entries and dated FX converts owned property shares', async () => {
+  const auth = await authenticate(owner.email);
+  const memberAuth = await authenticate(member.email);
+  const paymentDate = financeDateOffset(-1);
+  const asOf = financeDateOffset(0);
+  const account = await readJson(
+    await createAccount(
+      auth,
+      {
+        name: 'Synthetic mortgage account',
+        type: 'checking',
+        currency: 'EUR',
+        openingBalance: '5000.00',
+        openingDate: financeDateOffset(-30),
+      },
+      'r2-mortgage-account-001',
+    ),
+  );
+  const liabilityResponse = await request(auth, '/liabilities', {
+    method: 'POST',
+    body: {
+      name: 'Synthetic home mortgage',
+      kind: 'mortgage',
+      currency: 'EUR',
+      balance: '60000.00',
+      valuationDate: financeDateOffset(-30),
+      mortgageTerms: {
+        annualInterestRatePercent: '4.5',
+        monthlyPayment: '1000.00',
+        termMonths: '240',
+        startDate: financeDateOffset(-30),
+      },
+    },
+    key: 'r2-mortgage-create-001',
+  });
+  assert.equal(liabilityResponse.status, 201);
+  const liability = await readJson(liabilityResponse);
+  assert.equal(liability.mortgageTerms.annualInterestRateBasisPoints, 450);
+
+  const transactionResponse = await request(auth, '/transactions', {
+    method: 'POST',
+    body: {
+      accountId: account.id,
+      amount: '1000.00',
+      kind: 'expense',
+      description: 'Synthetic mortgage payment',
+      bookingDate: paymentDate,
+    },
+    key: 'r2-mortgage-ledger-entry-001',
+  });
+  assert.equal(transactionResponse.status, 201);
+  const transaction = await readJson(transactionResponse);
+  const paymentPayload = {
+    transactionId: transaction.id,
+    principal: '790.00',
+    interest: '200.00',
+    fees: '10.00',
+  };
+  const paymentResponse = await request(
+    auth,
+    `/liabilities/${liability.id}/mortgage-payments`,
+    {
+      method: 'POST',
+      body: paymentPayload,
+      key: 'r2-mortgage-payment-001',
+    },
+  );
+  assert.equal(paymentResponse.status, 201, JSON.stringify(await paymentResponse.clone().json()));
+  const payment = await readJson(paymentResponse);
+  assert.equal(payment.balanceBeforeMinor, 6_000_000);
+  assert.equal(payment.balanceAfterMinor, 5_921_000);
+
+  const replay = await request(
+    auth,
+    `/liabilities/${liability.id}/mortgage-payments`,
+    {
+      method: 'POST',
+      body: paymentPayload,
+      key: 'r2-mortgage-payment-001',
+    },
+  );
+  assert.equal((await readJson(replay)).id, payment.id);
+  assert.equal(
+    (
+      await request(auth, `/transactions/${transaction.id}/reverse`, {
+        method: 'POST',
+        body: { bookingDate: asOf },
+        key: 'r2-mortgage-reversal-001',
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await request(
+        memberAuth,
+        `/liabilities/${liability.id}/mortgage-payments`,
+        {
+          method: 'POST',
+          body: paymentPayload,
+          key: 'r2-mortgage-member-payment-001',
+        },
+      )
+    ).status,
+    403,
+  );
+  const historicalLiabilities = await readJson(
+    await request(auth, `/liabilities?asOf=${paymentDate}`),
+  );
+  assert.equal(
+    historicalLiabilities.liabilities.find(({ id }) => id === liability.id)
+      .valuation.balanceMinor,
+    5_921_000,
+  );
+  const beforePaymentLiabilities = await readJson(
+    await request(auth, `/liabilities?asOf=${financeDateOffset(-2)}`),
+  );
+  assert.equal(
+    beforePaymentLiabilities.liabilities.find(({ id }) => id === liability.id)
+      .valuation.balanceMinor,
+    6_000_000,
+  );
+  const linkedTransaction = await FinanceTransaction.findById(transaction.id).lean();
+  assert.equal(linkedTransaction.amountMinor, -100_000);
+  assert.equal(linkedTransaction.cashflowMinor, 21_000);
+  assert.equal(linkedTransaction.mortgagePaymentId.toString(), payment.id);
+  const cashflow = await readJson(
+    await request(auth, `/summary?asOf=${asOf}`),
+  );
+  assert.equal(
+    cashflow.cashflow.find(({ currency }) => currency === 'EUR').expenseMinor,
+    21_000,
+  );
+  const netWorthBeforeFx = await readJson(
+    await request(auth, `/net-worth?asOf=${asOf}`),
+  );
+  assert.equal(
+    netWorthBeforeFx.currencies.find(({ currency }) => currency === 'EUR')
+      .knownNetWorthMinor,
+    -5_521_000,
+  );
+  const liabilitiesWithSchedule = await readJson(
+    await request(auth, `/liabilities?asOf=${asOf}`),
+  );
+  const schedule = liabilitiesWithSchedule.liabilities.find(
+    ({ id }) => id === liability.id,
+  ).amortization;
+  assert.equal(schedule.status, 'projected_payoff');
+  assert.equal(schedule.schedule[0].interestMinor, 22_204);
+
+  const propertyResponse = await request(auth, '/assets', {
+    method: 'POST',
+    body: {
+      name: 'Synthetic shared property',
+      kind: 'property',
+      currency: 'USD',
+      value: '2200.00',
+      valuationDate: financeDateOffset(-3),
+      ownershipPercent: '50',
+    },
+    key: 'r2-shared-property-001',
+  });
+  assert.equal(propertyResponse.status, 201);
+  const property = await readJson(propertyResponse);
+  assert.equal(property.ownershipBasisPoints, 5_000);
+  assert.equal(property.valuation.ownedValueMinor, 110_000);
+  const fxResponse = await request(auth, '/fx-rates', {
+    method: 'POST',
+    body: {
+      baseCurrency: 'EUR',
+      quoteCurrency: 'USD',
+      rate: '1.1',
+      effectiveDate: asOf,
+      note: 'Synthetic dated rate',
+    },
+    key: 'r2-fx-rate-001',
+  });
+  assert.equal(fxResponse.status, 201);
+  const conversion = await readJson(
+    await request(auth, `/net-worth?asOf=${asOf}&reportingCurrency=EUR`),
+  );
+  assert.equal(conversion.converted.currency, 'EUR');
+  assert.equal(conversion.converted.status, 'available');
+  assert.equal(conversion.converted.knownNetWorthMinor, -5_421_000);
+  const noHistoricalRate = await readJson(
+    await request(
+      auth,
+      `/net-worth?asOf=${financeDateOffset(-2)}&reportingCurrency=EUR`,
+    ),
+  );
+  assert.deepEqual(noHistoricalRate.converted.missingCurrencies, ['USD']);
+  assert.equal(noHistoricalRate.converted.status, 'partial');
+
+  const paymentCount = await FinanceMortgagePayment.countDocuments({
+    tenantId: tenant._id,
+    transactionId: transaction.id,
+  });
+  assert.equal(paymentCount, 1);
+  const audits = await FinanceAudit.find({
+    tenantId: tenant._id,
+    entityType: 'mortgagePayment',
+    entityId: payment.id,
+  }).lean();
+  assert.equal(audits.length, 1);
+  assert.equal(
+    await FinanceFxRate.countDocuments({ tenantId: tenant._id }),
+    1,
   );
 });
 

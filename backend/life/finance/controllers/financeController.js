@@ -26,6 +26,7 @@ export const createFinanceController = ({
   savingsGoalService,
   assetService,
   liabilityService,
+  fxRateService,
   netWorthService,
   investmentService,
   analyticsService,
@@ -120,6 +121,15 @@ export const createFinanceController = ({
     (req) => liabilityService.addValuation(req),
     201,
   ),
+  listMortgagePayments: respond((req) =>
+    liabilityService.listMortgagePayments(req),
+  ),
+  createMortgagePayment: respond(
+    (req) => liabilityService.createMortgagePayment(req),
+    201,
+  ),
+  listFxRates: respond((req) => fxRateService.list(req)),
+  createFxRate: respond((req) => fxRateService.create(req), 201),
   netWorth: respond((req) => netWorthService.get(req)),
   listInvestmentPortfolios: respond((req) => investmentService.list(req)),
   createInvestmentPortfolio: respond(

@@ -45,9 +45,23 @@ export const parseBalanceSheetAsOf = (value) =>
 
 export const parseBalanceSheetCreateInput = (
   body,
-  { kinds, amountField, allowZero = false },
+  {
+    kinds,
+    amountField,
+    allowZero = false,
+    additionalAllowedFields = [],
+    parseAdditionalFields = () => ({}),
+  },
 ) => {
-  const allowed = ['name', 'kind', 'currency', amountField, 'valuationDate', 'note'];
+  const allowed = [
+    'name',
+    'kind',
+    'currency',
+    amountField,
+    'valuationDate',
+    'note',
+    ...additionalAllowedFields,
+  ];
   if (
     !body ||
     typeof body !== 'object' ||
@@ -74,6 +88,7 @@ export const parseBalanceSheetCreateInput = (
     amountMinor,
     valuationDate,
     ...(note ? { note } : {}),
+    ...parseAdditionalFields(body, { kind, currency, amountMinor }),
   };
 };
 
@@ -132,6 +147,7 @@ export const serializeBalanceSheetRecord = (
     valuationDate: valuation.valuationDate,
     [amountField]: valuation[amountField],
     note: valuation.note ?? '',
+    createdAt: valuation.createdAt?.toISOString?.() ?? undefined,
   }));
   const latest = valuations.at(-1) ?? null;
   return {
@@ -139,6 +155,20 @@ export const serializeBalanceSheetRecord = (
     name: record.name,
     kind: record.kind,
     currency: record.currency,
+    ...(Number.isSafeInteger(record.ownershipBasisPoints)
+      ? { ownershipBasisPoints: record.ownershipBasisPoints }
+      : {}),
+    ...(record.mortgageTerms
+      ? {
+          mortgageTerms: {
+            annualInterestRateBasisPoints:
+              record.mortgageTerms.annualInterestRateBasisPoints,
+            monthlyPaymentMinor: record.mortgageTerms.monthlyPaymentMinor,
+            termMonths: record.mortgageTerms.termMonths,
+            startDate: record.mortgageTerms.startDate,
+          },
+        }
+      : {}),
     status: record.status,
     ...(record.archivedAt
       ? { archivedAt: record.archivedAt.toISOString() }

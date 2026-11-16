@@ -8,7 +8,10 @@ P07A–P07D remain implemented on `life2/p07-finance-advanced`, based on
 P07D checkpoint `df01d20`. The acceptance pass did not rewrite the phases. It
 added a synthetic cross-module financial-invariant test, expanded browser
 coverage, corrected four unstable Hook dependencies in `FinancePage.jsx`, and
-captured permanent P07A/P07B/P07C screenshots.
+captured permanent P07A/P07B/P07C screenshots. P07-R1 implements deterministic
+categorization and retroactive confirmation; P07-R2 adds ownership shares,
+mortgage reconciliation and dated manual FX conversion. P07-R3 remains in
+progress for the outstanding investment requirements.
 
 The canonical Finance transaction ledger remains the source of recorded
 activity. The arithmetic and APIs listed as operational below are verified;
@@ -44,11 +47,11 @@ separately.
 | Requisito | Stato implementativo | Evidenza | Test disponibile | Eventuale limitazione |
 | --- | --- | --- | --- | --- |
 | Asset, passività e valutazioni storiche | Operativo | Modelli separati e valorizzazioni datate; snapshot per valuta | Finance integration; browser Net Worth; screenshot P07B | Valori inseriti manualmente |
-| Immobili e quote di proprietà | Parziale | È presente il tipo asset `property`; non esiste una percentuale/ quota di proprietà | Nessun test per quote | Quote e quota netta sono **essenziali mancanti** |
-| Mutui e capitale residuo | Parziale | Il mutuo è una passività con saldo/valutazioni manuali | Finance integration per passività e storici | Non è un piano di ammortamento |
-| Rata collegata al ledger, ripartizione capitale/interessi/commissioni e piano indicativo | **Assente — essenziale** | Nessun riferimento a transazione/rata o piano nel modello liability e nella UI | Nessun test di collegamento o ammortamento | Saldo residuo aggiornabile solo tramite valutazione manuale |
-| Tassi di cambio manuali e conversioni datate | **Assente — essenziale** | I totali restano separati per valuta; non esiste un archivio FX | I test verificano la separazione delle valute | Nessuna conversione o patrimonio consolidato multi-valuta |
-| Patrimonio netto senza doppio conteggio | Operativo nei dati collegati disponibili; integrazione limitata | Conti, liquidità d’investimento e strumenti sono aggregati come componenti distinte | Test d’invariante e integrazione net-worth | Senza link ledger-investimento, l’app non può impedire il doppio conteggio in ogni flusso utente |
+| Immobili e quote di proprietà | Operativo (P07-R2) | Gli immobili registrano una quota in basis points; patrimonio e storico espongono il valore lordo e la quota posseduta | Finance integration verifica quota 50% su valore sintetico; browser E2E | Quote statiche, non storicizzate separatamente |
+| Mutui e capitale residuo | Operativo (P07-R2) | Condizioni facoltative mantengono compatibilità con i record precedenti; capitale residuo aggiornato dalle rate collegate | Finance integration verifica saldo prima/dopo e storico | Piano indicativo; non sostituisce il piano del creditore |
+| Rata collegata al ledger, ripartizione capitale/interessi/commissioni e piano indicativo | Operativo (P07-R2) | Una rata collega un’uscita booked esistente; importo ledger invariato, capitale riduce il debito, interessi/commissioni restano spesa | Integration verifica atomicità, idempotenza, retry, owner/member, audit e date; browser collega un movimento | La rata non viene generata automaticamente; l’utente deve registrare prima il movimento |
+| Tassi di cambio manuali e conversioni datate | Operativo (P07-R2) | FX tenant-scoped e idempotente; conversione usa ultimo tasso diretto/inverso applicabile alla data | Integration verifica tasso storico, conversione e valuta mancante; browser crea un tasso sintetico | Nessuna triangolazione tra valute; i tassi sono manuali |
+| Patrimonio netto senza doppio conteggio | Operativo per conti, immobili, passività e mutui; collegamento investimenti-ledger ancora da completare in P07-R3 | Quota posseduta, liquidità, attività, passività e liquidità/titoli d’investimento sono componenti distinte | Test d’invariante e integrazione net-worth; R2 verifica il saldo mutuo aggiornato senza alterare importo ledger | Il flusso atomico verso broker è requisito P07-R3 ancora mancante |
 
 ### P07C — investments
 
@@ -125,20 +128,20 @@ state aggiunte eccezioni ESLint.
 | Verifica | Risultato |
 | --- | --- |
 | Branch/checkpoint | `life2/p07-finance-advanced`, base `df01d20` |
-| Suite completa Node 26.13.1 dopo P07-R1 | **248 passati, 0 falliti, 0 saltati** |
-| Browser E2E sintetico dopo P07-R1 | **24 checkpoint passati** |
+| Suite completa Node 26.13.1 dopo P07-R2 | **249 passati, 0 falliti, 0 saltati** |
+| Browser E2E sintetico dopo P07-R2 | **24 checkpoint passati**, incluso il flusso mutuo/FX |
 | Matrice responsive della shell | 20 misure (10 viewport × 2 temi) |
 | Matrice sezioni Planning / Net worth / Investments / Analysis | **80 misure** (4 × 10 viewport × 2 temi), overflow orizzontale: **0** |
 | P07-R1 — matrice regole di categorizzazione | **20 misure aggiuntive** (10 viewport × 2 temi), overflow orizzontale: **0** |
 | Errori JS browser | 0 page errors; 0 richieste fallite non cancellate; 0 HTTP inattesi. I 6 errori console sono 401 attesi dai probe anonimi |
-| Build produzione | Superata con `vite.config.js` reale e `envDir` vuoto |
+| Build produzione | Build isolata della baseline P07D già superata; nuova build con R2/R3 da ripetere prima dell’accettazione finale |
 | ESLint | Passati test e harness modificati; `FinancePage.jsx` invariato a 53 errori PropTypes, warning Hook 0 (baseline 4) |
 | `git diff --check` | Passato |
 | Processi browser/API | Harness terminato; porte 5173 e 5001 chiuse |
 
-I 22 checkpoint E2E coprono portfolio pubblico, login, workspace Finance,
+I 24 checkpoint E2E coprono portfolio pubblico, login, workspace Finance,
 movimenti/trasferimenti/import CSV, Planning, immobili/passività,
-investimenti, Analysis e report CSV, coerenza Overview, cambio workspace,
+rate mutuo e FX, investimenti, Analysis e report CSV, coerenza Overview, cambio workspace,
 accesso negato senza entitlement/membership, permessi member, revoca server-side
 al logout, persistenza tema, drawer mobile e menu utente.
 
@@ -244,6 +247,55 @@ Verifiche specifiche R1:
   attesi.
 - Evidenza completa delle misure: [p07r1-categorization-responsive-measurements.json](./screenshots/p07r1-categorization-responsive-measurements.json).
 
+## P07-R2 — quote, mutui e cambi
+
+P07-R2 completa i requisiti essenziali P07B per quota immobiliare, rata
+riconciliata al ledger, capitale residuo, piano indicativo e conversione FX
+con data di validità.
+
+- Un immobile conserva la quota in basis points; il valore patrimoniale
+  posseduto è `round(valore lordo × quota / 10.000)`. Lo storico espone sia il
+  valore lordo sia quello di proprietà.
+- I termini del mutuo sono facoltativi per compatibilità con passività esistenti.
+  Il piano è indicativo: per ogni mese, `interessi = round(saldo × tasso annuo
+  basis points / 120.000)`, `rata = min(rata contrattuale, saldo + interessi)`
+  e `capitale = rata − interessi`; se il capitale non è positivo, il piano è
+  indicato come non ammortizzante. Non sostituisce il piano del creditore.
+- Per registrare una rata si seleziona un movimento ledger booked, negativo e
+  nella stessa valuta; capitale + interessi + commissioni devono essere uguali
+  al movimento. La scrittura atomica collega il movimento alla rata, registra
+  audit e riduce il debito solo della quota capitale. L’importo cash resta il
+  totale originario e il flusso di spesa è solo interessi + commissioni.
+  L’idempotenza consente il retry; una rata collegata non può essere corretta o
+  stornata dal flusso generico del ledger. Il movimento va registrato prima
+  della rata.
+- I tassi FX manuali sono tenant-scoped, datati e conservano otto decimali.
+  La conversione patrimoniale usa l’ultimo tasso diretto o inverso applicabile
+  alla data richiesta; calcoli in minor units con arrotondamento intero
+  evitano errori floating-point. Se manca un cambio storico, il risultato è
+  parziale ed esplicita la valuta mancante. Non è implementata triangolazione.
+
+Verifiche specifiche R2, tutte con dati sintetici:
+
+- Integration API: mutuo EUR 60.000 e rata EUR 1.000 ripartita in EUR 790 di
+  capitale, EUR 200 di interessi ed EUR 10 di commissioni; saldo EUR 59.210,
+  cashflow spese EUR 210, retry idempotente, blocco storno, storico prima/dopo,
+  autorizzazione owner/member e audit.
+- Integration API: proprietà USD 2.200 con quota del 50% (valore posseduto
+  USD 1.100); tasso EUR/USD 1,1 valido dalla data inserita, subtotale
+  convertito e storico parziale prima dell’entrata in vigore del tasso.
+- Browser E2E: inserimento termini mutuo, collegamento del movimento
+  preesistente, ripartizione della rata, visualizzazione del residuo e del
+  piano indicativo, inserimento tasso manuale datato. Il run completo passa
+  24 checkpoint; misura le quattro sezioni su 80 viewport/tema e la vista
+  regole P07-R1 su altre 20 misure.
+- Gli screenshot permanenti Planning e Net worth sono aggiornati; la matrice
+  responsive resta in
+  [p07-responsive-section-measurements.json](./screenshots/p07-responsive-section-measurements.json).
+- Dopo la modifica al flusso transazionale, il caricamento delle valutazioni e
+  delle rate precedenti avviene in sequenza nella stessa transazione MongoDB,
+  evitando operazioni parallele sul medesimo session handle.
+
 Sono mantenuti i sei screenshot P07D già committati:
 
 - [Desktop 1920×1080, Light](./screenshots/p07d-finance-analysis-1920-light.png)
@@ -274,12 +326,13 @@ Checkpoint intermedi invariati:
 - P07B: `042f431`
 - P07C: `3237806`
 - P07D: `df01d20`
+- P07-R1: `3f7fe51`
+- P07-R2: implementato e verificato; commit locale prima di iniziare P07-R3
 
-Le limitazioni funzionali essenziali non implementate (regole di
-categorizzazione retroattiva; quote immobiliari; gestione completa mutui e
-FX; costo medio, posizioni iniziali e PAC; link atomico investimenti-ledger e
-correzioni investimento) sono elencate nella matrice e devono essere
-completate prima di dichiarare P07 pronta all’accettazione. XIRR/TWR sono
+Le limitazioni funzionali essenziali non implementate (costo medio,
+posizioni iniziali, PAC, link atomico investimenti-ledger e correzioni
+investimento) sono elencate nella matrice e devono essere completate prima di
+dichiarare P07 pronta all’accettazione. XIRR/TWR sono
 opzionali quando i dati non bastano; prezzi automatici, integrazione broker,
 serie storiche patrimoniali non disponibili, grafici di trend, localizzazione
 italiana di Analysis, selettori UI per periodi custom e i 53 PropTypes sono

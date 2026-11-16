@@ -266,6 +266,40 @@ export const financeTransactionRepository = {
     );
   },
 
+  updateMortgagePaymentForTenant({
+    tenantId,
+    transactionId,
+    expectedVersion,
+    mortgagePaymentId,
+    cashflowMinor,
+    updatedBy,
+    session,
+  }) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceTransaction.findOneAndUpdate(
+      {
+        _id: transactionId,
+        tenantId: tenant,
+        status: 'booked',
+        __v: expectedVersion,
+        mortgagePaymentId: { $exists: false },
+        transferId: { $exists: false },
+      },
+      {
+        $set: {
+          mortgagePaymentId,
+          categoryId: 'system:housing',
+          categoryOrigin: 'manual',
+          cashflowKind: 'expense',
+          cashflowMinor,
+          updatedBy,
+        },
+        $inc: { __v: 1 },
+      },
+      { new: true, runValidators: true, session },
+    );
+  },
+
   listByTenant(tenantId, filters, { session } = {}) {
     const tenant = requireTenantId(tenantId);
     const queryFilter = {

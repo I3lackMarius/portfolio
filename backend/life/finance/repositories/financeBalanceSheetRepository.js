@@ -31,13 +31,16 @@ const listRecords = (Model, tenantId, { includeArchived = false } = {}) =>
     ...(includeArchived ? {} : { status: 'active' }),
   }).sort({ name: 1, _id: 1 });
 
-const listValuations = (Model, tenantId, foreignKey, ids, asOf) => {
+const listValuations = (Model, tenantId, foreignKey, ids, asOf, session) => {
   if (!ids.length) return Promise.resolve([]);
-  return Model.find({
-    tenantId: requireTenantId(tenantId),
-    [foreignKey]: { $in: ids },
-    valuationDate: { $lte: asOf },
-  }).sort({ valuationDate: 1, _id: 1 });
+  return withSession(
+    Model.find({
+      tenantId: requireTenantId(tenantId),
+      [foreignKey]: { $in: ids },
+      valuationDate: { $lte: asOf },
+    }).sort({ valuationDate: 1, _id: 1 }),
+    session,
+  );
 };
 
 export const financeBalanceSheetRepository = {
@@ -86,13 +89,31 @@ export const financeBalanceSheetRepository = {
   listLiabilities(tenantId, options) {
     return listRecords(FinanceLiability, tenantId, options);
   },
-  listLiabilityValuations(tenantId, ids, asOf) {
+  listLiabilityValuations(tenantId, ids, asOf, { session } = {}) {
     return listValuations(
       FinanceLiabilityValuation,
       tenantId,
       'liabilityId',
       ids,
       asOf,
+      session,
+    );
+  },
+  bumpLiabilityRevision(tenantId, liabilityId, expectedRevision, session, userId) {
+    const tenant = requireTenantId(tenantId);
+    if (!mongoose.isValidObjectId(liabilityId)) return Promise.resolve(null);
+    return withSession(
+      FinanceLiability.findOneAndUpdate(
+        {
+          _id: liabilityId,
+          tenantId: tenant,
+          status: 'active',
+          revision: expectedRevision,
+        },
+        { $inc: { revision: 1 }, $set: { updatedBy: userId } },
+        { new: true, runValidators: true, session },
+      ),
+      session,
     );
   },
 };

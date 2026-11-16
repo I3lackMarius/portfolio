@@ -998,7 +998,10 @@
 }
 
 .life-net-worth__as-of {
-  width: min(100%, 220px);
+  display: grid;
+  width: min(100%, 450px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .life-net-worth__totals,
@@ -1124,6 +1127,10 @@
 }
 
 @media (max-width: 560px) {
+  .life-net-worth__as-of {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .life-net-worth-record__heading {
     flex-direction: column;
   }

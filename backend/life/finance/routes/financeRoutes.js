@@ -20,6 +20,7 @@ import { financeSavingsGoalService } from '../services/financeSavingsGoalService
 import { financeAssetService } from '../services/financeAssetService.js';
 import { financeLiabilityService } from '../services/financeLiabilityService.js';
 import { financeNetWorthService } from '../services/financeNetWorthService.js';
+import { financeFxRateService } from '../services/financeFxRateService.js';
 import { financeInvestmentService } from '../services/financeInvestmentService.js';
 import { financeAnalyticsService } from '../analytics/financeAnalyticsService.js';
 import { IMPORT_LIMITS } from '../import/limits.js';
@@ -41,6 +42,7 @@ const controller = createFinanceController({
   savingsGoalService: financeSavingsGoalService,
   assetService: financeAssetService,
   liabilityService: financeLiabilityService,
+  fxRateService: financeFxRateService,
   netWorthService: financeNetWorthService,
   investmentService: financeInvestmentService,
   analyticsService: financeAnalyticsService,
@@ -116,6 +118,16 @@ router.post(
   '/liabilities/:liabilityId/valuations',
   controller.addLiabilityValuation,
 );
+router.get(
+  '/liabilities/:liabilityId/mortgage-payments',
+  controller.listMortgagePayments,
+);
+router.post(
+  '/liabilities/:liabilityId/mortgage-payments',
+  controller.createMortgagePayment,
+);
+router.get('/fx-rates', controller.listFxRates);
+router.post('/fx-rates', controller.createFxRate);
 router.get('/budgets', controller.listBudgets);
 router.post('/budgets', controller.createBudget);
 router.patch('/budgets/:budgetId', controller.updateBudget);
