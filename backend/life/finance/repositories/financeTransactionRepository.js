@@ -305,10 +305,11 @@ export const financeTransactionRepository = {
       .cursor();
   },
 
-  findLedgerActivityByTenant(tenantId, { from, to }) {
+  findLedgerActivityByTenant(tenantId, { from, to, accountId }) {
     const tenant = requireTenantId(tenantId);
     return FinanceTransaction.find({
       tenantId: tenant,
+      ...(accountId ? { accountId } : {}),
       status: { $in: ['booked', 'reversed'] },
       bookingDate: { $gte: from, $lte: to },
     })

@@ -75,9 +75,9 @@ The build continues to report pre-existing dependency warnings: stale
 `caniuse-lite` data, `eval` usage in `three-stdlib/libs/lottie.js`, and a
 minified JavaScript chunk above 500 kB (1,494.69 kB; 429.22 kB gzip).
 
-No P07-specific browser E2E run or screenshots were produced. API behavior was
-verified through real Express routes and an ephemeral MongoDB replica set; the
-React UI was build-validated, not browser-validated.
+At the P07A checkpoint, no P07 browser E2E run or screenshots had been
+produced. P07D later exercised the integrated Finance area in Chrome; the
+Planning tab itself was not a dedicated target of that P07D walkthrough.
 
 ## Reproduction
 
@@ -104,11 +104,11 @@ repository.
 
 ## Limitations
 
-- Planning has no P07-specific browser walkthrough or visual screenshot
-  comparison yet.
+- The Planning tab was not separately walked through in the P07D browser test;
+  its P07A API and UI verification remains as recorded above.
 - Budgets and recurring plans are available only in the selected workspace and
   currency; there is no cross-currency conversion.
 - Recurring occurrences link to existing ledger entries; this milestone does
   not automatically create ledger transactions.
-- P07D's supplied specification is incomplete in the source attachment, so
-  financial intelligence behavior is not inferred or implemented here.
+- P07D financial analytics are documented in
+  [P07D-financial-intelligence.md](./P07D-financial-intelligence.md).

@@ -22,6 +22,17 @@ export const financePlanningRepository = {
       .lean();
   },
 
+  listBudgetsInRange(tenantId, from, to) {
+    const tenant = requireTenantId(tenantId);
+    return FinanceBudget.find({
+      tenantId: tenant,
+      periodStart: { $gte: from, $lte: to },
+      status: 'active',
+    })
+      .sort({ periodStart: 1, currency: 1, _id: 1 })
+      .lean();
+  },
+
   findBudgetByTenantAndId(tenantId, budgetId, { session } = {}) {
     const tenant = requireTenantId(tenantId);
     if (!validId(budgetId)) return Promise.resolve(null);

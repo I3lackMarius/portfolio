@@ -1268,6 +1268,258 @@ test('budget, recurring, cash-flow and savings planning APIs preserve the ledger
   );
 });
 
+test('analytics APIs reuse tenant Finance data, keep simulations isolated, and export safe CSV', async () => {
+  const ownerAuth = await authenticate(owner.email);
+  const memberAuth = await authenticate(member.email);
+  const outsiderAuth = await authenticate(outsider.email);
+  const asOf = financeDateOffset(0);
+  const from = `${asOf.slice(0, 7)}-01`;
+  const month = asOf.slice(0, 7);
+  const accountResponse = await createAccount(
+    ownerAuth,
+    {
+      name: 'Analytics synthetic account',
+      type: 'checking',
+      currency: 'EUR',
+      openingBalance: '2000.00',
+      openingDate: from,
+    },
+    'analytics-account-create-001',
+  );
+  const account = await readJson(accountResponse);
+  assert.equal(accountResponse.status, 201);
+
+  for (const [kind, amount, description, categoryId] of [
+    ['income', '2000.00', 'Analytics salary', 'system:salary'],
+    ['expense', '300.00', 'Analytics groceries', 'system:food'],
+  ]) {
+    const response = await request(ownerAuth, '/transactions', {
+      method: 'POST',
+      body: {
+        accountId: account.id,
+        amount,
+        kind,
+        description,
+        bookingDate: asOf,
+        categoryId,
+      },
+      key: `analytics-${kind}-001`,
+    });
+    assert.equal(response.status, 201);
+  }
+  const budgetResponse = await request(ownerAuth, '/budgets', {
+    method: 'POST',
+    body: {
+      name: 'Analytics budget',
+      period: month,
+      amount: '400.00',
+      currency: 'EUR',
+      allocations: [{ categoryId: 'system:food', amount: '400.00' }],
+    },
+    key: 'analytics-budget-create-001',
+  });
+  assert.equal(budgetResponse.status, 201);
+
+  const periodQuery = `?period=custom&from=${from}&to=${asOf}&asOf=${asOf}`;
+  const summaryResponse = await request(
+    ownerAuth,
+    `/analytics/summary${periodQuery}`,
+  );
+  const analytics = await readJson(summaryResponse);
+  assert.equal(summaryResponse.status, 200);
+  const euro = analytics.currencies.find(({ currency }) => currency === 'EUR');
+  assert.equal(euro.actual.incomeMinor, 200_000);
+  assert.equal(euro.actual.expenseMinor, 30_000);
+  assert.equal(euro.operatingSurplusMinor, 170_000);
+  assert.equal(
+    analytics.budgets.find(({ currency }) => currency === 'EUR').spentMinor,
+    30_000,
+  );
+  assert.equal(
+    analytics.kpis.find(({ id }) => id === 'liquidity:EUR').value,
+    370_000,
+  );
+  assert.equal(
+    analytics.kpis.find(({ id }) => id === 'savings_rate:EUR').value,
+    85,
+  );
+  assert.equal(
+    analytics.kpis.find(({ id }) => id === 'financial_runway').status,
+    'unavailable',
+  );
+  assert.ok(Array.isArray(analytics.insights));
+
+  const cashflowResponse = await request(
+    ownerAuth,
+    `/analytics/cashflow${periodQuery}`,
+  );
+  const cashflow = await readJson(cashflowResponse);
+  assert.equal(cashflowResponse.status, 200);
+  assert.equal(
+    cashflow.currencies.find(({ currency }) => currency === 'EUR').actual
+      .incomeMinor,
+    200_000,
+  );
+  const expensesResponse = await request(
+    ownerAuth,
+    `/analytics/expenses${periodQuery}`,
+  );
+  const expenses = await readJson(expensesResponse);
+  assert.equal(expensesResponse.status, 200);
+  assert.equal(
+    expenses.categories.find(({ categoryId }) => categoryId === 'system:food')
+      .amountMinor,
+    30_000,
+  );
+  const trendsResponse = await request(
+    ownerAuth,
+    `/analytics/trends${periodQuery}`,
+  );
+  assert.equal(trendsResponse.status, 200);
+  assert.equal((await readJson(trendsResponse)).rows[0].expenseMinor, 30_000);
+  const netWorthAnalyticsResponse = await request(
+    ownerAuth,
+    `/analytics/net-worth?asOf=${asOf}`,
+  );
+  assert.equal(netWorthAnalyticsResponse.status, 200);
+  assert.ok(Array.isArray((await readJson(netWorthAnalyticsResponse)).currencies));
+  const investmentAnalyticsResponse = await request(
+    ownerAuth,
+    `/analytics/investments?asOf=${asOf}`,
+  );
+  assert.equal(investmentAnalyticsResponse.status, 200);
+  assert.ok(
+    Array.isArray((await readJson(investmentAnalyticsResponse)).portfolios),
+  );
+  const insightsResponse = await request(
+    ownerAuth,
+    `/analytics/insights${periodQuery}`,
+  );
+  assert.equal(insightsResponse.status, 200);
+  assert.ok(Array.isArray((await readJson(insightsResponse)).limitations));
+
+  const monthlyReportResponse = await request(
+    ownerAuth,
+    `/analytics/reports?type=monthly&month=${month}&asOf=${asOf}`,
+  );
+  const monthlyReport = await readJson(monthlyReportResponse);
+  assert.equal(monthlyReportResponse.status, 200);
+  assert.equal(
+    monthlyReport.categories.find(({ categoryId }) => categoryId === 'system:food')
+      .amountMinor,
+    30_000,
+  );
+  const monthlyCsvResponse = await request(
+    ownerAuth,
+    `/analytics/reports/export?type=monthly&month=${month}&asOf=${asOf}`,
+  );
+  assert.equal(monthlyCsvResponse.status, 200);
+  const monthlyCsv = await monthlyCsvResponse.text();
+  assert.match(monthlyCsv, /"category"/);
+  assert.match(monthlyCsv, /"Food"/);
+  const annualReportResponse = await request(
+    ownerAuth,
+    `/analytics/reports?type=annual&year=${asOf.slice(0, 4)}&asOf=${asOf}`,
+  );
+  assert.equal(annualReportResponse.status, 200);
+  const netWorthReportResponse = await request(
+    ownerAuth,
+    `/analytics/reports?type=net-worth&asOf=${asOf}`,
+  );
+  assert.equal(netWorthReportResponse.status, 200);
+
+  const memberSummary = await request(
+    memberAuth,
+    `/analytics/summary${periodQuery}`,
+  );
+  assert.equal(memberSummary.status, 200);
+  const deniedSummary = await request(
+    outsiderAuth,
+    `/analytics/summary${periodQuery}`,
+  );
+  assert.equal(deniedSummary.status, 403);
+
+  const beforeForecast = await request(ownerAuth, `/summary?asOf=${asOf}`);
+  const forecast = await request(ownerAuth, '/analytics/forecast', {
+    method: 'POST',
+    body: {
+      currency: 'EUR',
+      horizonMonths: 12,
+      initialCashMinor: 0,
+      initialInvestmentMinor: 500_000,
+      monthlyIncomeMinor: 50_000,
+      monthlyFixedExpenseMinor: 0,
+      monthlyVariableExpenseMinor: 0,
+      monthlyInvestmentContributionMinor: 50_000,
+      monthlyDebtPaymentMinor: 0,
+      monthlyDebtPrincipalMinor: 0,
+      annualReturnBasisPoints: 0,
+    },
+  });
+  assert.equal(forecast.status, 200);
+  assert.equal((await readJson(forecast)).final.investmentValueMinor, 1_100_000);
+  const scenarios = await request(ownerAuth, '/analytics/scenarios', {
+    method: 'POST',
+    body: {
+      currency: 'EUR',
+      scenarios: [
+        {
+          id: 'base',
+          assumptions: {
+            horizonMonths: 12,
+            initialCashMinor: 0,
+            monthlyIncomeMinor: 50_000,
+            monthlyFixedExpenseMinor: 0,
+            monthlyVariableExpenseMinor: 0,
+            monthlyInvestmentContributionMinor: 50_000,
+            monthlyDebtPaymentMinor: 0,
+            monthlyDebtPrincipalMinor: 0,
+            annualReturnBasisPoints: 0,
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(scenarios.status, 200);
+  assert.equal((await readJson(scenarios)).scenarios[0].projection.horizonMonths, 12);
+  const afterForecast = await request(ownerAuth, `/summary?asOf=${asOf}`);
+  assert.deepEqual(
+    (await readJson(afterForecast)).balancesByCurrency,
+    (await readJson(beforeForecast)).balancesByCurrency,
+  );
+
+  const invalidForecast = await request(ownerAuth, '/analytics/forecast', {
+    method: 'POST',
+    body: {
+      currency: 'EUR',
+      horizonMonths: 121,
+      initialCashMinor: 0,
+      monthlyIncomeMinor: 0,
+      monthlyFixedExpenseMinor: 0,
+      monthlyVariableExpenseMinor: 0,
+      monthlyInvestmentContributionMinor: 0,
+      monthlyDebtPaymentMinor: 0,
+      monthlyDebtPrincipalMinor: 0,
+      annualReturnBasisPoints: 0,
+    },
+  });
+  assert.equal(invalidForecast.status, 400);
+
+  const portfolioResponse = await request(ownerAuth, '/investments', {
+    method: 'POST',
+    body: { name: '=HYPERLINK("https://example.test")', currency: 'EUR' },
+    key: 'analytics-csv-portfolio-001',
+  });
+  assert.equal(portfolioResponse.status, 201);
+  const csvResponse = await request(
+    ownerAuth,
+    '/analytics/reports/export?type=investments',
+  );
+  assert.equal(csvResponse.status, 200);
+  assert.match(csvResponse.headers.get('content-type'), /text\/csv/);
+  assert.match(await csvResponse.text(), /"'=HYPERLINK/);
+});
+
 test('banking routes remain authenticated, tenant-scoped and disabled without explicit configuration', async () => {
   const ownerAuth = await authenticate(owner.email);
   const memberAuth = await authenticate(member.email);

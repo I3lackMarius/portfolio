@@ -27,6 +27,7 @@ export const createFinanceController = ({
   liabilityService,
   netWorthService,
   investmentService,
+  analyticsService,
 }) => ({
   listAccounts: respond((req) => accountService.list(req)),
   getAccount: respond((req) => accountService.get(req)),
@@ -131,6 +132,29 @@ export const createFinanceController = ({
     (req) => investmentService.addValuation(req),
     201,
   ),
+  analyticsSummary: respond((req) => analyticsService.summary(req)),
+  analyticsCashflow: respond((req) => analyticsService.cashflow(req)),
+  analyticsExpenses: respond((req) => analyticsService.expenses(req)),
+  analyticsTrends: respond((req) => analyticsService.trends(req)),
+  analyticsNetWorth: respond((req) => analyticsService.netWorth(req)),
+  analyticsInvestments: respond((req) => analyticsService.investments(req)),
+  analyticsInsights: respond((req) => analyticsService.insights(req)),
+  analyticsForecast: respond((req) => analyticsService.forecast(req)),
+  analyticsScenarios: respond((req) => analyticsService.scenarios(req)),
+  analyticsReports: respond((req) => analyticsService.reports(req)),
+  analyticsReportExport: async (req, res, next) => {
+    try {
+      const { csv, filename } = await analyticsService.exportReport(req);
+      res.set({
+        'Cache-Control': 'no-store',
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${filename}"`,
+      });
+      return res.status(200).send(csv);
+    } catch (error) {
+      return next(mapFinanceError(error));
+    }
+  },
 });
 
 export default createFinanceController;

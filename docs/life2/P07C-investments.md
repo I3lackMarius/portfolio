@@ -122,5 +122,5 @@ test finishes.
 Prices and valuations are manually entered, not verified market data.
 Multi-currency aggregation, external brokerage integration, realized/unrealized
 cost basis, tax-lot accounting, and automatic price refresh are out of scope.
-P07D was not started because its complete specification was not present in the
-repository.
+P07D financial analytics and its remaining limitations are documented in
+[P07D-financial-intelligence.md](./P07D-financial-intelligence.md).

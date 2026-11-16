@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import process from "node:process";
 import path from "node:path";
@@ -710,6 +710,44 @@ const runOwnerScenario = async () => {
   assert.match(await updatedNetWorthPanel.innerText(), /€120\.00/);
   pass("investment cash and securities are included in net worth");
 
+  await tabs.getByRole("button", { name: "Analysis", exact: true }).click();
+  const analysisPanel = page.locator('[aria-label="Finance analytics"]');
+  await analysisPanel.getByRole("heading", {
+    name: "Financial analysis",
+    exact: true,
+  }).waitFor();
+  await analysisPanel.getByRole("button", { name: "Expenses", exact: true }).click();
+  await analysisPanel.getByText("Synthetic groceries", { exact: true }).waitFor();
+  await analysisPanel.getByRole("button", { name: "Forecast", exact: true }).click();
+  await analysisPanel.getByRole("button", {
+    name: "Calculate forecast",
+    exact: true,
+  }).click();
+  await analysisPanel.getByRole("region", { name: "Forecast results" }).waitFor();
+  await analysisPanel.getByRole("button", { name: "Scenarios", exact: true }).click();
+  await analysisPanel.getByRole("button", {
+    name: "Compare scenarios",
+    exact: true,
+  }).click();
+  await analysisPanel.getByText("Final nominal value:", { exact: false }).waitFor();
+  await analysisPanel.getByRole("button", { name: "Reports", exact: true }).click();
+  await analysisPanel.getByRole("button", { name: "Load report", exact: true }).click();
+  await analysisPanel.getByRole("heading", {
+    name: "Recorded spending by category",
+    exact: true,
+  }).waitFor();
+  const monthlyCsvResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith("/analytics/reports/export"),
+  );
+  const monthlyCsvDownload = page.waitForEvent("download");
+  await analysisPanel.getByRole("button", { name: "Export CSV", exact: true }).click();
+  assert.equal((await monthlyCsvResponse).status(), 200);
+  assert.match((await monthlyCsvDownload).suggestedFilename(), /\.csv$/);
+  pass("P07D analytics load category reports, run forecasts and scenarios, and export CSV");
+
+  await tabs.getByRole("button", { name: "Net worth", exact: true }).click();
+  await page.locator(".life-net-worth").waitFor({ state: "visible" });
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const responsive = await page.evaluate(() => ({
@@ -747,6 +785,11 @@ const runOwnerScenario = async () => {
   await page.getByRole("heading", { name: "Finance", exact: true }).waitFor();
   pass("workspace changes revoke the current Finance route without entitlement");
 
+  await page
+    .locator(".life-finance-tabs")
+    .getByRole("button", { name: "Analysis", exact: true })
+    .click();
+  await page.locator('[aria-label="Finance analytics"]').waitFor();
   const responsiveMetrics = [];
   for (const theme of ["light", "dark"]) {
     await setTheme(page, theme);
@@ -756,15 +799,35 @@ const runOwnerScenario = async () => {
       responsiveMetrics.push(row);
 
       if (theme === "light" && viewport.width === 1920) {
+        await saveScreenshot(
+          page,
+          "p07d-finance-analysis-1920-light.png",
+          viewport,
+        );
         await saveScreenshot(page, "p05b-finance-1920-light.png", viewport);
       }
       if (theme === "dark" && viewport.width === 1280) {
+        await saveScreenshot(
+          page,
+          "p07d-finance-analysis-1280-dark.png",
+          viewport,
+        );
         await saveScreenshot(page, "p05b-finance-1280-dark.png", viewport);
       }
       if (theme === "light" && viewport.width === 820) {
+        await saveScreenshot(
+          page,
+          "p07d-finance-analysis-820-light.png",
+          viewport,
+        );
         await saveScreenshot(page, "p05b-finance-820-light.png", viewport);
       }
       if (theme === "light" && viewport.width === 390) {
+        await saveScreenshot(
+          page,
+          "p07d-finance-analysis-390-light.png",
+          viewport,
+        );
         await saveScreenshot(page, "p05b-finance-390-light.png", viewport);
       }
     }
@@ -775,6 +838,10 @@ const runOwnerScenario = async () => {
   await page.locator(".life-user-control__summary").click();
   await page.locator(".life-user-control[open] .life-user-menu").waitFor({
     state: "visible",
+  });
+  await saveScreenshot(page, "p07d-finance-analysis-1920-user-menu.png", {
+    width: 1920,
+    height: 1080,
   });
   await saveScreenshot(page, "p05b-finance-1920-user-menu.png", {
     width: 1920,
@@ -791,6 +858,10 @@ const runOwnerScenario = async () => {
     ),
     true,
   );
+  await saveScreenshot(page, "p07d-finance-analysis-390-dark-drawer.png", {
+    width: 390,
+    height: 844,
+  });
   await saveScreenshot(page, "p05b-finance-390-dark-drawer.png", {
     width: 390,
     height: 844,
@@ -836,7 +907,7 @@ const runOwnerScenario = async () => {
   pass("logout revokes the session and restores public portfolio styles");
 
   await context.close();
-  return { financeWorkspace, responsiveMetrics };
+  return { financeWorkspace, responsiveMetrics, resizeMetrics };
 };
 
 const runMemberScenario = async () => {
@@ -958,14 +1029,32 @@ const main = async () => {
   await waitForHarness();
   browser = await chromium.launch({ executablePath: chromePath, headless: true });
 
-  const { financeWorkspace, responsiveMetrics } = await runOwnerScenario();
+  const { financeWorkspace, responsiveMetrics, resizeMetrics } =
+    await runOwnerScenario();
   await runMemberScenario();
   await runNoMembershipScenario(financeWorkspace.id);
   await runDevelopmentDesignLabScenario();
   const diagnostics = checkDiagnostics();
+  const measurementPath = path.join(
+    screenshotDirectory,
+    "p07d-responsive-measurements.json",
+  );
+  await writeFile(
+    measurementPath,
+    `${JSON.stringify(
+      { responsiveMetrics, resizeMetrics, diagnostics },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
 
   console.log(`E2E_PASS=${passedChecks}`);
   console.log("RESPONSIVE_MATRIX=" + JSON.stringify(responsiveMetrics));
+  console.log(
+    "RESPONSIVE_MEASUREMENTS=" +
+      path.relative(projectRoot, measurementPath).replaceAll("\\", "/"),
+  );
   console.log("BROWSER_DIAGNOSTICS=" + JSON.stringify(diagnostics));
   console.log(
     "SCREENSHOTS=" +
@@ -977,6 +1066,12 @@ const main = async () => {
         "p05b-finance-390-dark-drawer.png",
         "p05b-finance-1920-user-menu.png",
         "p05c-finance-import-preview.png",
+        "p07d-finance-analysis-1920-light.png",
+        "p07d-finance-analysis-1280-dark.png",
+        "p07d-finance-analysis-820-light.png",
+        "p07d-finance-analysis-390-light.png",
+        "p07d-finance-analysis-390-dark-drawer.png",
+        "p07d-finance-analysis-1920-user-menu.png",
       ]),
   );
 };

@@ -115,54 +115,34 @@ export const listRecurringDates = ({
   return occurrences;
 };
 
-export const calculateBudgetUsage = ({
+export const calculateBudgetUsageFromTotals = ({
   budget,
-  transactions,
   asOf,
+  spentMinor,
+  categories,
 }) => {
   const period = parseFinanceMonth(budget.period);
   assertDateOnly(asOf, 'asOf');
-  if (!Array.isArray(transactions)) {
-    throw new TypeError('Transactions must be an array');
-  }
-
   const throughDate =
     asOf < period.start
-      ? null
-      : asOf < period.end
-        ? asOf
-        : period.end;
-  const spentByCategory = new Map();
-  let spent = 0n;
-
-  if (throughDate) {
-    for (const transaction of transactions) {
-      if (
-        transaction.status !== 'booked' &&
-        transaction.status !== 'reversed'
-      ) {
-        continue;
-      }
-      if (
-        transaction.cashflowKind !== 'expense' ||
-        transaction.currency !== budget.currency ||
-        transaction.bookingDate < period.start ||
-        transaction.bookingDate > throughDate
-      ) {
-        continue;
-      }
-      const amount = transaction.cashflowMinor;
-      spent = addSafeBigInt(spent, amount);
-      if (transaction.categoryId) {
-        const categoryTotal =
-          spentByCategory.get(transaction.categoryId) ?? 0n;
-        spentByCategory.set(
-          transaction.categoryId,
-          addSafeBigInt(categoryTotal, amount),
-        );
-      }
-    }
+        ? null
+        : asOf < period.end
+          ? asOf
+          : period.end;
+  if (!Number.isSafeInteger(spentMinor) || !Array.isArray(categories)) {
+    throw new TypeError('Budget totals must be safe and category-grouped');
   }
+  const spent = throughDate ? BigInt(spentMinor) : 0n;
+  const spentByCategory = throughDate
+    ? new Map(
+        categories.map(({ categoryId, amountMinor }) => {
+          if (!Number.isSafeInteger(amountMinor)) {
+            throw new TypeError('Budget category total must be a safe integer');
+          }
+          return [categoryId, BigInt(amountMinor)];
+        }),
+      )
+    : new Map();
 
   const planned = BigInt(budget.plannedMinor);
   const daysElapsed = throughDate
@@ -210,4 +190,65 @@ export const calculateBudgetUsage = ({
       }),
     ),
   };
+};
+
+export const calculateBudgetUsage = ({
+  budget,
+  transactions,
+  asOf,
+}) => {
+  const period = parseFinanceMonth(budget.period);
+  assertDateOnly(asOf, 'asOf');
+  if (!Array.isArray(transactions)) {
+    throw new TypeError('Transactions must be an array');
+  }
+  const throughDate =
+    asOf < period.start
+    ? null
+    : asOf < period.end
+      ? asOf
+      : period.end;
+  const spentByCategory = new Map();
+  let spent = 0n;
+
+  if (throughDate) {
+    for (const transaction of transactions) {
+      if (
+        transaction.status !== 'booked' &&
+        transaction.status !== 'reversed'
+      ) {
+        continue;
+      }
+      if (
+        transaction.cashflowKind !== 'expense' ||
+        transaction.currency !== budget.currency ||
+        transaction.bookingDate < period.start ||
+        transaction.bookingDate > throughDate
+      ) {
+        continue;
+      }
+      const amount = transaction.cashflowMinor;
+      spent = addSafeBigInt(spent, amount);
+      if (transaction.categoryId) {
+        const categoryTotal =
+          spentByCategory.get(transaction.categoryId) ?? 0n;
+        spentByCategory.set(
+          transaction.categoryId,
+          addSafeBigInt(categoryTotal, amount),
+        );
+      }
+    }
+  }
+
+  return calculateBudgetUsageFromTotals({
+    budget,
+    asOf,
+    spentMinor: toSafeMinorUnits(spent),
+    categories: [...spentByCategory.entries()].map(
+      ([categoryId, amountMinor]) => ({
+        categoryId,
+        amountMinor: toSafeMinorUnits(amountMinor),
+      }),
+    ),
+  });
 };

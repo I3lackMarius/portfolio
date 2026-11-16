@@ -34,17 +34,22 @@ const createTotals = () => ({
   categories: new Map(),
 });
 
-export const calculateMonthlyCashflow = ({
+export const createMonthlyCashflowAccumulator = ({
   month,
   asOf,
-  transactions,
-  plans,
-  occurrences,
+  from,
+  to,
 }) => {
   const period = parseFinanceMonth(month);
   assertDateOnly(asOf, 'asOf');
-  if (!Array.isArray(transactions) || !Array.isArray(plans) || !Array.isArray(occurrences)) {
-    throw new TypeError('Cash-flow inputs must be arrays');
+  const firstDate = from ? assertDateOnly(from, 'from') : period.start;
+  const lastDate = to ? assertDateOnly(to, 'to') : period.end;
+  if (
+    firstDate < period.start ||
+    lastDate > period.end ||
+    firstDate > lastDate
+  ) {
+    throw new TypeError('Cash-flow accumulator dates must fit the month');
   }
   const throughDate =
     asOf < period.start
@@ -53,21 +58,23 @@ export const calculateMonthlyCashflow = ({
         ? asOf
         : period.end;
   const totalsByCurrency = new Map();
-  const ensure = (currency) => {
-    if (!totalsByCurrency.has(currency)) {
-      totalsByCurrency.set(currency, createTotals());
+  const ensure = (currency, totals = totalsByCurrency) => {
+    if (!totals.has(currency)) {
+      totals.set(currency, createTotals());
     }
-    return totalsByCurrency.get(currency);
+    return totals.get(currency);
   };
 
-  for (const transaction of transactions) {
+  const add = (transaction) => {
     if (
       !throughDate ||
+      transaction.bookingDate < firstDate ||
       transaction.bookingDate < period.start ||
       transaction.bookingDate > throughDate ||
+      transaction.bookingDate > lastDate ||
       !['booked', 'reversed'].includes(transaction.status)
     ) {
-      continue;
+      return;
     }
     const totals = ensure(transaction.currency);
     if (transaction.cashflowKind === 'income') {
@@ -110,91 +117,123 @@ export const calculateMonthlyCashflow = ({
     ) {
       totals.unclassifiedBankMovements += 1;
     }
-  }
+  };
 
-  const savedByPlanDate = new Map(
-    occurrences.map((occurrence) => [
-      `${occurrence.planId}:${occurrence.occurrenceDate}`,
-      occurrence,
-    ]),
-  );
-  for (const plan of plans) {
-    if (plan.status !== 'active') continue;
-    for (const date of listRecurringDates({
-      startDate: plan.startDate,
-      endDate: plan.endDate,
-      frequency: plan.frequency,
-      from: period.start,
-      to: period.end,
-      limit: 120,
-    })) {
-      if (
-        savedByPlanDate.has(`${plan._id}:${date}`) ||
-        savedByPlanDate.has(`${plan.id}:${date}`)
-      ) {
-        continue;
-      }
-      const totals = ensure(plan.currency);
-      if (plan.kind === 'income') {
-        totals.forecastIncome = addMinor(
-          totals.forecastIncome,
-          plan.amountMinor,
-        );
-      } else if (plan.kind === 'expense') {
-        totals.forecastExpense = addMinor(
-          totals.forecastExpense,
-          plan.amountMinor,
-        );
-      } else if (plan.kind === 'savings') {
-        totals.forecastSavings = addMinor(
-          totals.forecastSavings,
-          plan.amountMinor,
-        );
-      } else if (plan.kind === 'investment') {
-        totals.forecastInvestment = addMinor(
-          totals.forecastInvestment,
-          plan.amountMinor,
-        );
+  const finish = (plans = [], occurrences = []) => {
+    if (!Array.isArray(plans) || !Array.isArray(occurrences)) {
+      throw new TypeError('Cash-flow forecast inputs must be arrays');
+    }
+    const forecastTotals = new Map(
+      [...totalsByCurrency].map(([currency, totals]) => [
+        currency,
+        { ...totals, categories: new Map(totals.categories) },
+      ]),
+    );
+    const savedByPlanDate = new Map(
+      occurrences.map((occurrence) => [
+        `${occurrence.planId}:${occurrence.occurrenceDate}`,
+        occurrence,
+      ]),
+    );
+    for (const plan of plans) {
+      if (plan.status !== 'active') continue;
+      for (const date of listRecurringDates({
+        startDate: plan.startDate,
+        endDate: plan.endDate,
+        frequency: plan.frequency,
+        from: period.start,
+        to: period.end,
+        limit: 120,
+      })) {
+        if (
+          savedByPlanDate.has(`${plan._id}:${date}`) ||
+          savedByPlanDate.has(`${plan.id}:${date}`)
+        ) {
+          continue;
+        }
+        const totals = ensure(plan.currency, forecastTotals);
+        if (plan.kind === 'income') {
+          totals.forecastIncome = addMinor(
+            totals.forecastIncome,
+            plan.amountMinor,
+          );
+        } else if (plan.kind === 'expense') {
+          totals.forecastExpense = addMinor(
+            totals.forecastExpense,
+            plan.amountMinor,
+          );
+        } else if (plan.kind === 'savings') {
+          totals.forecastSavings = addMinor(
+            totals.forecastSavings,
+            plan.amountMinor,
+          );
+        } else if (plan.kind === 'investment') {
+          totals.forecastInvestment = addMinor(
+            totals.forecastInvestment,
+            plan.amountMinor,
+          );
+        }
       }
     }
-  }
 
-  return [...totalsByCurrency.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([currency, totals]) => {
-      const netCashflow =
-        totals.income -
-        totals.expense +
-        totals.transferIn -
-        totals.transferOut;
-      const forecastDisposable =
-        totals.forecastIncome -
-        totals.forecastExpense -
-        totals.forecastSavings -
-        totals.forecastInvestment;
-      return {
-        currency,
-        actual: {
-          incomeMinor: asSafeMinor(totals.income),
-          expenseMinor: asSafeMinor(totals.expense),
-          transferInMinor: asSafeMinor(totals.transferIn),
-          transferOutMinor: asSafeMinor(totals.transferOut),
-          netCashflowMinor: asSafeMinor(netCashflow),
-          categories: [...totals.categories.entries()].map(
-            ([categoryId, amount]) => ({
-              categoryId,
-              amountMinor: asSafeMinor(amount),
-            }),
-          ),
-          unclassifiedBankMovementCount: totals.unclassifiedBankMovements,
-        },
-        forecast: {
-          incomeMinor: asSafeMinor(totals.forecastIncome),
-          expenseMinor: asSafeMinor(totals.forecastExpense),
-          savingsContributionMinor: asSafeMinor(totals.forecastSavings),
-          investmentContributionMinor: asSafeMinor(totals.forecastInvestment),
-          disposableMinor: asSafeMinor(forecastDisposable),
-        },
-      };
-    });
+    return [...forecastTotals.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([currency, totals]) => {
+        const netCashflow =
+          totals.income -
+          totals.expense +
+          totals.transferIn -
+          totals.transferOut;
+        const forecastDisposable =
+          totals.forecastIncome -
+          totals.forecastExpense -
+          totals.forecastSavings -
+          totals.forecastInvestment;
+        return {
+          currency,
+          actual: {
+            incomeMinor: asSafeMinor(totals.income),
+            expenseMinor: asSafeMinor(totals.expense),
+            transferInMinor: asSafeMinor(totals.transferIn),
+            transferOutMinor: asSafeMinor(totals.transferOut),
+            netCashflowMinor: asSafeMinor(netCashflow),
+            categories: [...totals.categories.entries()].map(
+              ([categoryId, amount]) => ({
+                categoryId,
+                amountMinor: asSafeMinor(amount),
+              }),
+            ),
+            unclassifiedBankMovementCount: totals.unclassifiedBankMovements,
+          },
+          forecast: {
+            incomeMinor: asSafeMinor(totals.forecastIncome),
+            expenseMinor: asSafeMinor(totals.forecastExpense),
+            savingsContributionMinor: asSafeMinor(totals.forecastSavings),
+            investmentContributionMinor: asSafeMinor(totals.forecastInvestment),
+            disposableMinor: asSafeMinor(forecastDisposable),
+          },
+        };
+      });
+  };
+
+  return { add, finish };
+};
+
+export const calculateMonthlyCashflow = ({
+  month,
+  asOf,
+  transactions,
+  plans,
+  occurrences,
+}) => {
+  if (
+    !Array.isArray(transactions) ||
+    !Array.isArray(plans) ||
+    !Array.isArray(occurrences)
+  ) {
+    throw new TypeError('Cash-flow inputs must be arrays');
+  }
+  const accumulator = createMonthlyCashflowAccumulator({ month, asOf });
+  for (const transaction of transactions) accumulator.add(transaction);
+  return accumulator.finish(plans, occurrences);
 };

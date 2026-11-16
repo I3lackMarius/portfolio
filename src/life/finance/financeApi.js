@@ -58,6 +58,57 @@ export const financeApi = {
       .then(({ data }) => data);
   },
 
+  getAnalyticsSummary(tenantId, { period, from, to, asOf, signal }) {
+    return api
+      .get("/life/v1/finance/analytics/summary", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, period, from, to, asOf },
+      })
+      .then(({ data }) => data);
+  },
+
+  getAnalyticsInsights(tenantId, { period, from, to, asOf, signal }) {
+    return api
+      .get("/life/v1/finance/analytics/insights", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, period, from, to, asOf },
+      })
+      .then(({ data }) => data);
+  },
+
+  getAnalyticsReports(tenantId, { type, month, year, asOf, signal }) {
+    return api
+      .get("/life/v1/finance/analytics/reports", {
+        ...tenantConfig(tenantId, signal),
+        params: { tenantId, type, month, year, asOf },
+      })
+      .then(({ data }) => data);
+  },
+
+  exportAnalyticsReport(tenantId, { type, month, year, asOf, signal }) {
+    return api.get("/life/v1/finance/analytics/reports/export", {
+      ...tenantConfig(tenantId, signal),
+      params: { tenantId, type, month, year, asOf },
+      responseType: "blob",
+    });
+  },
+
+  createAnalyticsForecast(tenantId, payload) {
+    return api
+      .post("/life/v1/finance/analytics/forecast", payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
+  createAnalyticsScenarios(tenantId, payload) {
+    return api
+      .post("/life/v1/finance/analytics/scenarios", payload, {
+        params: { tenantId },
+      })
+      .then(({ data }) => data);
+  },
+
   listInvestmentOperations(tenantId, portfolioId, { signal } = {}) {
     return api
       .get(`/life/v1/finance/investments/${portfolioId}/operations`, {
