@@ -272,6 +272,51 @@ const seedSyntheticData = async () => {
     notes: "Synthetic P08 browser fixture",
   });
 
+  if (process.env.P09_BROWSER_FIXTURES === "1") {
+    const [{ default: ProductivityTask }, { default: ProductivityOccurrence }] =
+      await Promise.all([
+        import("../life/productivity/models/productivityTask.js"),
+        import("../life/productivity/models/productivityOccurrence.js"),
+      ]);
+    await Promise.all([ProductivityTask.init(), ProductivityOccurrence.init()]);
+    const owner = await createSyntheticUser(User, {
+      name: "Synthetic Productivity Owner",
+      email: "productivity-owner@example.test",
+    });
+    const member = await createSyntheticUser(User, {
+      name: "Synthetic Productivity Member",
+      email: "productivity-member@example.test",
+    });
+    const shared = await createWorkspace(owner, {
+      name: "Productivity shared workspace",
+      role: "owner",
+      modules: ["productivity"],
+    }, stores);
+    await membershipRepository.create({
+      tenantId: shared._id,
+      userId: member._id,
+      role: "member",
+    });
+    await createWorkspace(owner, {
+      name: "Workspace without Productivity",
+      role: "owner",
+      modules: [],
+    }, stores);
+    for (const [name, email] of [
+      ["Synthetic Productivity Only", "productivity-only@example.test"],
+      ["Synthetic Productivity Other", "productivity-other@example.test"],
+    ]) {
+      const user = await createSyntheticUser(User, { name, email });
+      await createWorkspace(user, {
+        name: `${name} workspace`,
+        type: "personal",
+        role: "owner",
+        modules: ["productivity"],
+      }, stores);
+    }
+    console.log("Synthetic P09 accounts: productivity-owner@example.test, productivity-member@example.test, productivity-only@example.test, productivity-other@example.test");
+  }
+
   await createSyntheticUser(User, {
     name: "Synthetic Admin Without Membership",
     email: "admin-no-workspace@example.test",

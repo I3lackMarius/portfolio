@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import {
   Link,
   NavLink,
@@ -15,6 +15,12 @@ import { Button, ModuleTheme, StatusBadge } from "./components/index.js";
 import { FinancePage } from "./finance/FinancePage.jsx";
 import { JournalPage } from "./journal/JournalPage.jsx";
 import "./life.css";
+
+const ProductivityPage = lazy(() =>
+  import("./productivity/ProductivityPage.jsx").then((module) => ({
+    default: module.ProductivityPage,
+  })),
+);
 
 const messages = {
   en: {
@@ -470,6 +476,13 @@ export const ModulePage = () => {
   }
   if (moduleKey === "journal") {
     return <JournalPage key={selectedTenantId} />;
+  }
+  if (moduleKey === "productivity") {
+    return (
+      <Suspense fallback={<p className="life-notice" role="status">{text.loadingContext}</p>}>
+        <ProductivityPage key={selectedTenantId} />
+      </Suspense>
+    );
   }
 
   return (

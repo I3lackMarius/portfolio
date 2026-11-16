@@ -4,6 +4,7 @@ import { protect } from '../../middleware/auth.js';
 import { requireTenantMembership } from '../middleware/tenantAuthorization.js';
 import financeRoutes from '../finance/routes/financeRoutes.js';
 import journalRoutes from '../journal/routes/journalRoutes.js';
+import productivityRoutes from '../productivity/routes/productivityRoutes.js';
 
 const router = express.Router();
 const lifeController = createLifeController();
@@ -17,5 +18,6 @@ router.get(
 );
 router.use('/finance', financeRoutes);
 router.use('/journal', journalRoutes);
+router.use('/productivity', productivityRoutes);
 
 export default router;

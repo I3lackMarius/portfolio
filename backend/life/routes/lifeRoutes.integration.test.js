@@ -206,7 +206,7 @@ test('context validates selection and returns server-derived modules and members
       {
         key: 'productivity',
         name: 'Productivity',
-        implemented: false,
+        implemented: true,
         entitled: false,
         available: false,
       },
