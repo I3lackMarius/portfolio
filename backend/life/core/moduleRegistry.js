@@ -17,7 +17,7 @@ const modules = Object.freeze({
   journal: Object.freeze({
     key: 'journal',
     name: 'Journal',
-    implemented: false,
+    implemented: true,
   }),
 });
 

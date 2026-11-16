@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  assertJournalDate,
+  assertJournalTimeZone,
+  getJournalDate,
+  getMonthDateRange,
+  normalizeJournalEntry,
+} from './journal.js';
+
+test('journal dates are calendar dates and reject rollover values', () => {
+  assert.equal(assertJournalDate('2024-02-29'), '2024-02-29');
+  assert.throws(() => assertJournalDate('2025-02-29'), TypeError);
+  assert.throws(() => assertJournalDate('2024-2-09'), TypeError);
+});
+
+test('journal date keys respect IANA timezone boundaries', () => {
+  const instant = new Date('2025-01-01T00:30:00.000Z');
+  assert.equal(getJournalDate(instant, 'Europe/Rome'), '2025-01-01');
+  assert.equal(getJournalDate(instant, 'America/Los_Angeles'), '2024-12-31');
+  assert.throws(() => assertJournalTimeZone('Not/A-Timezone'), TypeError);
+});
+
+test('month ranges handle leap years', () => {
+  assert.deepEqual(getMonthDateRange('2024-02'), {
+    from: '2024-02-01',
+    to: '2024-02-29',
+  });
+  assert.throws(() => getMonthDateRange('2024-13'), TypeError);
+});
+
+test('entry normalization rejects unknown fields and preserves partial semantics', () => {
+  assert.throws(
+    () => normalizeJournalEntry({ reflections: { private: 'bad' } }),
+    TypeError,
+  );
+  assert.deepEqual(
+    normalizeJournalEntry(
+      { reflections: { gratitude: 'A small win' } },
+      { partial: true },
+    ),
+    { reflections: { gratitude: 'A small win' } },
+  );
+  assert.throws(
+    () =>
+      normalizeJournalEntry({
+        wellbeing: { sleepHours: 25 },
+      }),
+    TypeError,
+  );
+});

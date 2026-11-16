@@ -13,6 +13,7 @@ import { useLife } from "./LifeProvider.jsx";
 import { LifeShell, ThemeToggleButton, useTheme } from "./ThemeProvider.jsx";
 import { Button, ModuleTheme, StatusBadge } from "./components/index.js";
 import { FinancePage } from "./finance/FinancePage.jsx";
+import { JournalPage } from "./journal/JournalPage.jsx";
 import "./life.css";
 
 const messages = {
@@ -466,6 +467,9 @@ export const ModulePage = () => {
 
   if (moduleKey === "finance") {
     return <FinancePage key={selectedTenantId} />;
+  }
+  if (moduleKey === "journal") {
+    return <JournalPage key={selectedTenantId} />;
   }
 
   return (

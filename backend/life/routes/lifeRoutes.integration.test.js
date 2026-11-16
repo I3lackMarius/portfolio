@@ -220,7 +220,7 @@ test('context validates selection and returns server-derived modules and members
       {
         key: 'journal',
         name: 'Journal',
-        implemented: false,
+        implemented: true,
         entitled: false,
         available: false,
       },

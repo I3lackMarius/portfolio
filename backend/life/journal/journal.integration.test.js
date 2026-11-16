@@ -1,0 +1,354 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import test, { after, before, beforeEach } from 'node:test';
+import { Entitlement } from '../core/entitlementRepository.js';
+import { entitlementRepository } from '../core/entitlementRepository.js';
+import { Membership } from '../core/membershipRepository.js';
+import { membershipRepository } from '../core/membershipRepository.js';
+import { Tenant } from '../core/tenantRepository.js';
+import { tenantService } from '../core/tenantService.js';
+import Session from '../../models/Session.js';
+import User from '../../models/User.js';
+import { hashSessionToken, sessionCookieName } from '../../security/session.js';
+import JournalEntry from './models/journalEntrySchema.js';
+import JournalProfile from './models/journalProfileSchema.js';
+
+globalThis.process.env.NODE_ENV = 'test';
+const { default: app } = await import('../../app.js');
+
+const origin = 'http://localhost:5173';
+let mongo;
+let server;
+let baseUrl;
+
+const createIdentity = async (email) => {
+  const user = await User.create({
+    name: 'Synthetic Journal User',
+    email,
+    password: 'synthetic-password',
+  });
+  const token = randomBytes(32).toString('hex');
+  await Session.create({
+    tokenHash: hashSessionToken(token),
+    userId: user._id,
+    expiresAt: new Date(Date.now() + 60_000),
+    revokedAt: null,
+  });
+  return {
+    user,
+    sessionCookie: `${sessionCookieName(false)}=${token}`,
+  };
+};
+
+const authenticate = async (identity) => {
+  const response = await fetch(`${baseUrl}/api/auth/csrf`, {
+    headers: { Origin: origin },
+  });
+  assert.equal(response.status, 200);
+  const { csrfToken } = await response.json();
+  const csrfCookie = response
+    .headers.getSetCookie()
+    .find((value) => value.startsWith('portfolio_csrf='))
+    .split(';', 1)[0];
+  return {
+    cookie: `${identity.sessionCookie}; ${csrfCookie}`,
+    csrfToken,
+  };
+};
+
+const request = (auth, tenantId, path, options = {}) => {
+  const method = options.method ?? 'GET';
+  const url = new URL(`${baseUrl}/api/life/v1/journal${path}`);
+  url.searchParams.set('tenantId', tenantId.toString());
+  return fetch(url, {
+    method,
+    headers: {
+      Origin: origin,
+      Cookie: auth.cookie,
+      ...(options.body
+        ? {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': auth.csrfToken,
+          }
+        : {}),
+    },
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+  });
+};
+
+const createJournalWorkspace = async (name, members) => {
+  const tenant = await tenantService.createSharedTenant(name);
+  await Promise.all(
+    members.map(({ user, role }) =>
+      membershipRepository.create({
+        userId: user._id,
+        tenantId: tenant._id,
+        role,
+      }),
+    ),
+  );
+  await entitlementRepository.create({
+    tenantId: tenant._id,
+    moduleKey: 'journal',
+  });
+  return tenant;
+};
+
+before(
+  async () => {
+    mongo = await MongoMemoryServer.create({
+      binary: { version: '7.0.14' },
+      instance: { dbName: 'life2_p08_journal_test' },
+    });
+    await mongoose.connect(mongo.getUri());
+    await Promise.all([
+      User.init(),
+      Session.init(),
+      Tenant.init(),
+      Membership.init(),
+      Entitlement.init(),
+      JournalEntry.init(),
+      JournalProfile.init(),
+    ]);
+    server = createServer(app);
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+  },
+  { timeout: 180_000 },
+);
+
+beforeEach(async () => {
+  await Promise.all([
+    User.deleteMany({}),
+    Session.deleteMany({}),
+    Tenant.deleteMany({}),
+    Membership.deleteMany({}),
+    Entitlement.deleteMany({}),
+    JournalEntry.deleteMany({}),
+    JournalProfile.deleteMany({}),
+  ]);
+});
+
+after(
+  async () => {
+    if (server?.listening) {
+      await new Promise((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    }
+    await mongoose.disconnect();
+    await mongo?.stop();
+  },
+  { timeout: 30_000 },
+);
+
+test('reading an empty journal does not create an entry or profile', async () => {
+  const identity = await createIdentity('journal-read@example.test');
+  const tenant = await createJournalWorkspace('Journal Read', [
+    { user: identity.user, role: 'owner' },
+  ]);
+  const auth = await authenticate(identity);
+
+  const settings = await request(auth, tenant._id, '/settings');
+  assert.equal(settings.status, 200);
+  assert.equal(settings.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await settings.json(), {
+    timezone: 'Europe/Rome',
+    version: 0,
+  });
+  const missing = await request(auth, tenant._id, '/entries/2025-02-28');
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).code, 'JOURNAL_ENTRY_NOT_FOUND');
+  assert.equal(await JournalEntry.countDocuments(), 0);
+  assert.equal(await JournalProfile.countDocuments(), 0);
+});
+
+test('journal entries are user-private and writes use optimistic versions', async () => {
+  const member = await createIdentity('journal-member@example.test');
+  const owner = await createIdentity('journal-owner@example.test');
+  const tenant = await createJournalWorkspace('Shared Journal', [
+    { user: owner.user, role: 'owner' },
+    { user: member.user, role: 'member' },
+  ]);
+  const memberAuth = await authenticate(member);
+  const ownerAuth = await authenticate(owner);
+
+  const createdResponse = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-08',
+    {
+      method: 'PUT',
+      body: {
+        version: 0,
+        timezone: 'Europe/Rome',
+        mood: ['focused'],
+        reflections: { success: 'Finished a synthetic task' },
+        notes: 'Private note for this member',
+      },
+    },
+  );
+  assert.equal(createdResponse.status, 200);
+  const created = await createdResponse.json();
+  assert.equal(created.version, 1);
+  assert.equal(created.status, 'draft');
+  assert.equal(created.tenantId, undefined);
+  assert.equal(created.userId, undefined);
+
+  const ownerRead = await request(
+    ownerAuth,
+    tenant._id,
+    '/entries/2025-03-08',
+  );
+  assert.equal(ownerRead.status, 404);
+
+  const staleUpdate = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-08',
+    {
+      method: 'PATCH',
+      body: {
+        version: 0,
+        reflections: { gratitude: 'Stale content' },
+      },
+    },
+  );
+  assert.equal(staleUpdate.status, 409);
+  assert.equal((await staleUpdate.json()).code, 'JOURNAL_VERSION_CONFLICT');
+
+  const patchedResponse = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-08',
+    {
+      method: 'PATCH',
+      body: {
+        version: 1,
+        reflections: { gratitude: 'A good day' },
+      },
+    },
+  );
+  assert.equal(patchedResponse.status, 200);
+  const patched = await patchedResponse.json();
+  assert.equal(patched.version, 2);
+  assert.equal(patched.reflections.success, 'Finished a synthetic task');
+  assert.equal(patched.reflections.gratitude, 'A good day');
+
+  const completedResponse = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-08/complete',
+    { method: 'POST', body: { version: 2 } },
+  );
+  assert.equal(completedResponse.status, 200);
+  const completed = await completedResponse.json();
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.version, 3);
+
+  const duplicateCreate = await request(
+    memberAuth,
+    tenant._id,
+    '/entries/2025-03-08',
+    {
+      method: 'PUT',
+      body: { version: 0, notes: 'Would overwrite data' },
+    },
+  );
+  assert.equal(duplicateCreate.status, 409);
+
+  const search = await request(
+    memberAuth,
+    tenant._id,
+    '/search?q=synthetic',
+  );
+  assert.equal(search.status, 200);
+  assert.deepEqual((await search.json()).entries, [
+    { journalDate: '2025-03-08', status: 'completed' },
+  ]);
+
+  const calendar = await request(
+    memberAuth,
+    tenant._id,
+    '/calendar?month=2025-03',
+  );
+  assert.equal(calendar.status, 200);
+  assert.deepEqual((await calendar.json()).entries, [
+    {
+      journalDate: '2025-03-08',
+      status: 'completed',
+      version: 3,
+    },
+  ]);
+});
+
+test('workspace entitlement, membership, and CSRF protect journal endpoints', async () => {
+  const owner = await createIdentity('journal-protected@example.test');
+  const outsider = await createIdentity('journal-outsider@example.test');
+  const tenant = await createJournalWorkspace('Protected Journal', [
+    { user: owner.user, role: 'owner' },
+  ]);
+  const ownerAuth = await authenticate(owner);
+  const outsiderAuth = await authenticate(outsider);
+
+  const forbidden = await request(
+    outsiderAuth,
+    tenant._id,
+    '/entries/2025-03-08',
+  );
+  assert.equal(forbidden.status, 403);
+  assert.equal((await forbidden.json()).code, 'TENANT_ACCESS_DENIED');
+
+  const invalidDate = await request(
+    ownerAuth,
+    tenant._id,
+    '/entries/2025-02-30',
+  );
+  assert.equal(invalidDate.status, 400);
+
+  const csrfRejected = await fetch(
+    `${baseUrl}/api/life/v1/journal/entries/2025-03-08?tenantId=${tenant._id}`,
+    {
+      method: 'PUT',
+      headers: {
+        Origin: origin,
+        Cookie: ownerAuth.cookie,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ version: 0, notes: 'No token' }),
+    },
+  );
+  assert.equal(csrfRejected.status, 403);
+  assert.equal((await csrfRejected.json()).code, 'CSRF_TOKEN_INVALID');
+});
+
+test('profile timezone updates are versioned and retain a default without writes', async () => {
+  const identity = await createIdentity('journal-timezone@example.test');
+  const tenant = await createJournalWorkspace('Timezone Journal', [
+    { user: identity.user, role: 'owner' },
+  ]);
+  const auth = await authenticate(identity);
+
+  const updated = await request(auth, tenant._id, '/settings', {
+    method: 'PATCH',
+    body: { timezone: 'America/Los_Angeles', version: 0 },
+  });
+  assert.equal(updated.status, 200);
+  assert.deepEqual(await updated.json(), {
+    timezone: 'America/Los_Angeles',
+    version: 1,
+  });
+
+  const stale = await request(auth, tenant._id, '/settings', {
+    method: 'PATCH',
+    body: { timezone: 'Europe/London', version: 0 },
+  });
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).code, 'JOURNAL_VERSION_CONFLICT');
+});
