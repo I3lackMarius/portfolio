@@ -47,11 +47,53 @@ export const getRuntimeOverviewData = (dateKey) => ({
     status: "unavailable",
     message: "No live activity series is available yet.",
   },
+  "today-tasks": {
+    status: "unavailable",
+    message: "No live Productivity tasks are available yet.",
+  },
+  "projects-progress": {
+    status: "unavailable",
+    message: "No live Productivity projects are available yet.",
+  },
   "daily-quote": {
     status: "ready",
     ...getDailyQuote(dateKey),
   },
 });
+
+export const getProductivityOverviewData = (summary) => {
+  if (!summary || typeof summary.today !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(summary.today) ||
+      typeof summary.timezone !== "string" ||
+      !isValidTimeZone(summary.timezone) || !summary.tasks || !summary.projects ||
+      !Array.isArray(summary.tasks.items) || !Array.isArray(summary.projects.items) ||
+      !["total", "completed", "open"].every((key) => Number.isSafeInteger(summary.tasks[key]) && summary.tasks[key] >= 0) ||
+      !summary.tasks.items.every((item) => typeof item.id === "string" && typeof item.title === "string" && typeof item.status === "string") ||
+      typeof summary.projects.hasMore !== "boolean" ||
+      !summary.projects.items.every((item) => typeof item.id === "string" && typeof item.name === "string" &&
+        typeof item.status === "string" && (item.progressPercent === null || Number.isFinite(item.progressPercent)) &&
+        Array.isArray(item.milestones) && item.milestones.every((milestone) =>
+          typeof milestone.id === "string" && typeof milestone.name === "string" && typeof milestone.status === "string"))) {
+    throw new TypeError("Productivity Overview response is invalid");
+  }
+  return {
+    "today-tasks": summary.tasks.total
+      ? {
+          status: "ready", date: summary.today, total: summary.tasks.total,
+          completed: summary.tasks.completed, open: summary.tasks.open,
+          items: summary.tasks.items.map(({ id, title, status }) => ({ id, title, status })),
+        }
+      : { status: "empty", message: "No tasks are planned today." },
+    "projects-progress": summary.projects.items.length
+      ? {
+          status: "ready", hasMore: summary.projects.hasMore,
+          items: summary.projects.items.map(({ id, name, status, progressPercent, milestones }) => ({
+            id, name, status, progressPercent,
+            milestones: milestones.map((milestone) => ({ id: milestone.id, name: milestone.name, status: milestone.status })),
+          })),
+        }
+      : { status: "empty", message: "No active projects are available." },
+  };
+};
 
 export const getFinanceOverviewData = (summary, locale = "it-IT") => {
   if (

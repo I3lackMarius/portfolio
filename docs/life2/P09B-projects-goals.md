@@ -71,5 +71,5 @@ the existing Browserslist, `three-stdlib` eval and large-chunk warnings remain.
 
 At this checkpoint planning, manual time entries and actual time aggregation
 were P09C work; see the P09C report for their implementation. Insights and
-Overview integration remain P09D work. No real environment, external service
-or production database was used.
+Overview integration were P09D work; see the [P09D report](./P09D-productivity-insights.md).
+No real environment, external service or production database was used.

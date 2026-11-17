@@ -55,6 +55,8 @@ test("registry includes the approved widgets and stable module destinations", ()
       "latest-transactions",
       "weekly-calendar",
       "activity",
+      "today-tasks",
+      "projects-progress",
       "daily-quote",
     ],
   );
@@ -77,7 +79,7 @@ test("workspaces mount only the Overview widgets allowed by their entitlements",
   const financeOnly =
     registry.getAuthorizedOverviewWidgets(financeOnlyModules);
 
-  assert.equal(personal.length, 7);
+  assert.equal(personal.length, 9);
   assert.deepEqual(
     financeOnly.map(({ id }) => id),
     ["finance-balance", "latest-transactions", "daily-quote"],

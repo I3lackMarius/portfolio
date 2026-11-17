@@ -5,6 +5,7 @@ import { DailyQuoteWidget } from "./widgets/DailyQuoteWidget.jsx";
 import { FinanceBalanceWidget } from "./widgets/FinanceBalanceWidget.jsx";
 import { LatestTransactionsWidget } from "./widgets/LatestTransactionsWidget.jsx";
 import { WeeklyCalendarWidget } from "./widgets/WeeklyCalendarWidget.jsx";
+import { ProjectsProgressWidget, TodayTasksWidget } from "./widgets/ProductivityWidgets.jsx";
 import {
   filterAuthorizedGoalMetrics,
   isOverviewModuleEntitled,
@@ -73,6 +74,26 @@ export const overviewWidgetRegistry = Object.freeze([
     dataAvailability: "productivity-source-pending",
     destination: "/private/modules/productivity",
     component: ActivityWidget,
+  },
+  {
+    id: "today-tasks",
+    title: "Today's tasks",
+    module: "productivity",
+    requiredModules: [],
+    gridArea: "today",
+    dataAvailability: "live",
+    destination: "/private/modules/productivity",
+    component: TodayTasksWidget,
+  },
+  {
+    id: "projects-progress",
+    title: "Active projects",
+    module: "productivity",
+    requiredModules: [],
+    gridArea: "projects",
+    dataAvailability: "live",
+    destination: "/private/modules/productivity",
+    component: ProjectsProgressWidget,
   },
   {
     id: "daily-quote",

@@ -681,8 +681,9 @@
     grid-template-areas:
       "habits wallet calendar"
       "goals transactions calendar"
-      "goals transactions activity";
-    grid-template-rows: repeat(3, minmax(210px, auto));
+      "goals transactions activity"
+      "today projects projects";
+    grid-template-rows: repeat(4, minmax(210px, auto));
   }
 
   .life-overview-grid--full .life-overview-grid__item--daily-habits {
@@ -707,6 +708,14 @@
 
   .life-overview-grid--full .life-overview-grid__item--activity {
     grid-area: activity;
+  }
+
+  .life-overview-grid--full .life-overview-grid__item--today-tasks {
+    grid-area: today;
+  }
+
+  .life-overview-grid--full .life-overview-grid__item--projects-progress {
+    grid-area: projects;
   }
 
   .life-overview-grid--full .life-overview-grid__item--daily-quote {

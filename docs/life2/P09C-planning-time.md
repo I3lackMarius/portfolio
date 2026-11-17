@@ -62,4 +62,5 @@ production Vite build succeeded; existing Browserslist, `three-stdlib` eval
 and large-chunk warnings remain. These checks do not substitute for the P09D
 end-to-end and responsive matrix.
 
-Productivity insights, live Overview integration and final P09 QA remain P09D.
+Productivity insights, live Overview integration and final P09 QA are
+documented in the [P09D report](./P09D-productivity-insights.md).

@@ -5,6 +5,7 @@ import { mapProductivityError } from '../productivityErrors.js';
 import { productivityTaskService as service } from '../services/productivityTaskService.js';
 import { productivityProjectService as projects } from '../services/productivityProjectService.js';
 import { productivityPlanningService as planning } from '../services/productivityPlanningService.js';
+import { productivityAnalyticsService as analytics } from '../services/productivityAnalyticsService.js';
 
 const router = express.Router();
 const handle = (action) => async (req, res, next) => {
@@ -47,5 +48,7 @@ router.patch('/time-entries/:entryId', handle((req, context) => planning.updateT
 router.get('/time-summary', handle((req, context) => planning.timeSummary(context, req.query)));
 router.get('/settings', handle((req, context) => planning.getSettings(context)));
 router.put('/settings', handle((req, context) => planning.updateSettings(context, req.body)));
+router.get('/analytics', handle((req, context) => analytics.analytics(context, req.query)));
+router.get('/overview', handle((req, context) => analytics.overview(context, req.query)));
 
 export default router;

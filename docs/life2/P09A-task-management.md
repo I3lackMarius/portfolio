@@ -78,14 +78,8 @@ warnings remain. Narrow checks for Design Lab and Overview Preview content
 markers found none in the JavaScript; the full P09 bundle audit remains
 pending.
 
-The P09 harness reuses the P05B harness and adds synthetic Productivity users:
-
-```powershell
-$secret = Read-Host 'Temporary synthetic password, at least 12 characters' -AsSecureString
-$env:P09_TEST_PASSWORD = [System.Net.NetworkCredential]::new('', $secret).Password
-Remove-Variable secret
-node .\backend\scripts\startLifeP09BrowserHarness.js
-```
+The P09 harness reuses the P05B harness and adds synthetic Productivity
+users. Use the sanitized startup command in the [P09 report](./P09-productivity.md).
 
 With the harness running, visit `http://127.0.0.1:5173/login` and sign in as
 `productivity-only@example.test` using the temporary password entered above.
@@ -94,5 +88,5 @@ share a synthetic workspace; the owner also has a workspace without the
 entitlement. `productivity-other@example.test` has a separate workspace.
 All data is discarded when the harness stops. This is not a production login.
 
-Full P09 browser coverage, the 140-view responsive matrix, final production
-build analysis and the integrated P09 scenario have not yet been performed.
+The later P09D checks and any remaining browser limitations are recorded in
+the [P09 report](./P09-productivity.md).

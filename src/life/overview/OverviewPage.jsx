@@ -4,6 +4,7 @@ import { DEFAULT_TIME_ZONE, getDateKey } from "./data/dates.js";
 import {
   getFinanceOverviewData,
   getJournalOverviewData,
+  getProductivityOverviewData,
   getRuntimeOverviewData,
 } from "./data/widgetData.js";
 import { OverviewAccessState } from "./OverviewAccessState.jsx";
@@ -23,17 +24,55 @@ export const OverviewPage = () => {
   const journalAvailable = context?.modules?.some(
     (module) => module.key === "journal" && module.available === true,
   );
+  const productivityAvailable = context?.modules?.some(
+    (module) => module.key === "productivity" && module.available === true,
+  );
   const [financeData, setFinanceData] = useState(null);
   const [journalContext, setJournalContext] = useState({
     tenantId: "",
     timezone: DEFAULT_TIME_ZONE,
     data: null,
   });
+  const [productivityContext, setProductivityContext] = useState({
+    tenantId: "", timezone: DEFAULT_TIME_ZONE, date: "", widgets: null,
+  });
+  const productivityTimezone = productivityContext.tenantId === selectedTenantId
+    ? productivityContext.timezone : DEFAULT_TIME_ZONE;
+  const productivityDate = getDateKey(now, productivityTimezone);
   const journalTimezone =
     journalContext.tenantId === selectedTenantId
       ? journalContext.timezone
       : DEFAULT_TIME_ZONE;
   const journalDateKey = getDateKey(now, journalTimezone);
+
+  useEffect(() => {
+    if (!selectedTenantId || !productivityAvailable) {
+      setProductivityContext({ tenantId: "", timezone: DEFAULT_TIME_ZONE, date: "", widgets: null });
+      return undefined;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setProductivityContext((current) => ({
+      tenantId: selectedTenantId,
+      timezone: current.tenantId === selectedTenantId ? current.timezone : DEFAULT_TIME_ZONE,
+      date: "", widgets: null,
+    }));
+    api.get("/life/v1/productivity/overview", {
+      params: { tenantId: selectedTenantId }, signal: controller.signal,
+    }).then(({ data }) => {
+      const widgets = getProductivityOverviewData(data);
+      if (active) setProductivityContext({ tenantId: selectedTenantId, timezone: data.timezone, date: data.today, widgets });
+    }).catch(() => {
+      if (active) setProductivityContext((current) => ({
+        ...current, tenantId: selectedTenantId, date: productivityDate,
+        widgets: {
+          "today-tasks": { status: "error", message: "Productivity tasks could not be loaded." },
+          "projects-progress": { status: "error", message: "Productivity projects could not be loaded." },
+        },
+      }));
+    });
+    return () => { active = false; controller.abort(); };
+  }, [productivityAvailable, productivityDate, selectedTenantId]);
 
   useEffect(() => {
     if (!selectedTenantId || !financeAvailable) {
@@ -171,6 +210,12 @@ export const OverviewPage = () => {
       data["daily-habits"] = journalState["daily-habits"];
       data["daily-goals"] = journalState["daily-goals"];
     }
+    if (productivityAvailable) {
+      const widgets = productivityContext.tenantId === selectedTenantId &&
+        productivityContext.date === productivityDate ? productivityContext.widgets : null;
+      data["today-tasks"] = widgets?.["today-tasks"] ?? { status: "loading" };
+      data["projects-progress"] = widgets?.["projects-progress"] ?? { status: "loading" };
+    }
     return data;
   }, [
     dateKey,
@@ -179,6 +224,9 @@ export const OverviewPage = () => {
     journalContext,
     journalDateKey,
     journalAvailable,
+    productivityAvailable,
+    productivityContext,
+    productivityDate,
     selectedTenantId,
   ]);
 

@@ -212,6 +212,14 @@ const readyFixture = (id, today, week) => {
           },
         ],
       };
+    case "today-tasks":
+      return { status: "ready", date: today, total: 1, completed: 0, open: 1,
+        items: [{ id: "preview-task", title: "Example task", status: "todo" }] };
+    case "projects-progress":
+      return { status: "ready", hasMore: false, items: [{
+        id: "preview-project", name: "Example project", status: "active", progressPercent: 50,
+        milestones: [{ id: "preview-milestone", name: "Example milestone", status: "planned" }],
+      }] };
     case "daily-quote":
       return { status: "ready", ...getDailyQuote(today) };
     default:

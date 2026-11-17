@@ -106,14 +106,15 @@ export const OverviewDashboard = ({
         </div>
         <div className="life-overview-summary__tasks" role="status">
           <span>Tasks remaining</span>
-          <strong>Unavailable</strong>
+          <strong>{dataByWidget["today-tasks"]?.status === "ready"
+            ? dataByWidget["today-tasks"].open
+            : dataByWidget["today-tasks"]?.status === "empty" ? 0 : "Unavailable"}</strong>
           <small>
-            {modules.some(
-              (module) =>
-                module.key === "productivity" && module.entitled === true,
-            )
-              ? "No live Productivity task source is connected."
-              : "Productivity is not enabled for this workspace."}
+            {dataByWidget["today-tasks"]?.status === "ready" || dataByWidget["today-tasks"]?.status === "empty"
+              ? "Open tasks planned today."
+              : modules.some((module) => module.key === "productivity" && module.entitled === true)
+                ? "Productivity data is not available."
+                : "Productivity is not enabled for this workspace."}
           </small>
         </div>
         <div className="life-overview-summary__progress">

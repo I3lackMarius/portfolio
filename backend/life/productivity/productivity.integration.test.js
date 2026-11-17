@@ -38,6 +38,8 @@ import vercelTimesHandler from '../../../api/life/v1/productivity/time-entries.j
 import vercelTimeHandler from '../../../api/life/v1/productivity/time-entries/[entryId].js';
 import vercelSummaryHandler from '../../../api/life/v1/productivity/time-summary.js';
 import vercelSettingsHandler from '../../../api/life/v1/productivity/settings.js';
+import vercelAnalyticsHandler from '../../../api/life/v1/productivity/analytics.js';
+import vercelOverviewHandler from '../../../api/life/v1/productivity/overview.js';
 
 const origin = 'http://localhost:5173';
 let mongo;
@@ -141,7 +143,7 @@ test('explicit Vercel adapters load and dispatch authorized task requests', asyn
   for (const handler of [vercelProjectsHandler, vercelProjectHandler, vercelMilestonesHandler, vercelMilestoneHandler, vercelGoalsHandler, vercelGoalHandler]) {
     assert.equal(typeof handler, 'function');
   }
-  for (const handler of [vercelPlanningHandler, vercelBlocksHandler, vercelBlockHandler, vercelTimesHandler, vercelTimeHandler, vercelSummaryHandler, vercelSettingsHandler]) {
+  for (const handler of [vercelPlanningHandler, vercelBlocksHandler, vercelBlockHandler, vercelTimesHandler, vercelTimeHandler, vercelSummaryHandler, vercelSettingsHandler, vercelAnalyticsHandler, vercelOverviewHandler]) {
     assert.equal(typeof handler, 'function');
   }
   const owner = await createIdentity('p09-owner@example.test');
@@ -534,4 +536,130 @@ test('manual time intervals resolve repeated clock times and settings reject sta
   const body = { version: 0, weeklyCapacityMinutes: 0, timezone: 'Europe/Rome' };
   assert.equal((await request(owner, tenant, '/settings', { method: 'PUT', body })).status, 200);
   assert.equal((await request(owner, tenant, '/settings', { method: 'PUT', body })).status, 409);
+});
+
+test('integrated productivity metrics use complete synthetic API data and preserve privacy', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const member = await createIdentity('p09-member@example.test');
+  const tenant = await workspace([[owner, 'owner'], [member, 'member']]);
+  const post = (path, body) => request(owner, tenant, path, { method: 'POST', body, key: randomUUID() });
+  const todayDate = globalThis.Temporal.Now.plainDateISO('Europe/Rome');
+  const today = todayDate.toString();
+  const from = todayDate.subtract({ days: todayDate.dayOfWeek - 1 }).toString();
+  const to = globalThis.Temporal.PlainDate.from(from).add({ days: 6 }).toString();
+  const project = await (await post('/projects', { name: 'Synthetic metrics project', status: 'active' })).json();
+  const tasks = [];
+  for (const [title, status, estimatedMinutes] of [
+    ['A', 'completed', 60], ['B', 'in_progress', 120], ['C', 'completed', 30], ['D', 'blocked', null],
+  ]) {
+    tasks.push(await create(owner, tenant, {
+      title, status, estimatedMinutes, projectId: project.id, plannedDate: today,
+      ...(title === 'D' ? { dueDate: todayDate.subtract({ days: 1 }).toString() } : {}),
+    }));
+  }
+  assert.equal((await post(`/projects/${project.id}/milestones`, { name: 'Synthetic milestone', targetDate: today })).status, 200);
+  for (const [index, minutes] of [75, 90, 25].entries()) {
+    assert.equal((await post('/time-entries', { taskId: tasks[index].id, date: today, minutes })).status, 200);
+  }
+  assert.equal((await request(owner, tenant, '/settings', {
+    method: 'PUT', body: { version: 0, weeklyCapacityMinutes: 600, timezone: 'Europe/Rome' },
+  })).status, 200);
+  for (let hour = 8; hour < 15; hour += 1) {
+    const pad = (value) => String(value).padStart(2, '0');
+    assert.equal((await post('/planning/blocks', {
+      title: 'Synthetic block', date: today, startTime: `${pad(hour)}:00`,
+      endTime: `${pad(hour + 1)}:00`, timezone: 'Europe/Rome',
+    })).status, 200);
+  }
+  const goal = await (await post('/goals', {
+    title: 'Synthetic measurable goal', measurement: 'numeric', initialValue: 0, targetValue: 40, currentValue: 10, unit: 'hours', targetDate: today,
+  })).json();
+  assert.equal(goal.progress.percent, 25);
+  assert.equal(goal.progress.remaining, 30);
+  const path = `/analytics?from=${from}&to=${to}&today=${today}&timezone=Europe%2FRome`;
+  const result = await request(owner, tenant, path);
+  assert.equal(result.status, 200);
+  const data = await result.json();
+  assert.deepEqual(
+    [data.tasks.total, data.tasks.completed, data.tasks.inProgress, data.tasks.blocked, data.tasks.completionPercent],
+    [4, 2, 1, 1, 50],
+  );
+  assert.equal(data.tasks.estimatedMinutes, 210);
+  assert.equal(data.tasks.withoutEstimate, 1);
+  assert.equal(data.tasks.completedInPeriod, 2);
+  assert.equal(data.projects.active, 1);
+  assert.equal(data.projects.items[0].status, 'active');
+  assert.equal(data.projects.items[0].metrics.progressPercent, 50);
+  assert.equal(data.time.actualMinutes, 190);
+  assert.equal(data.time.paired.estimatedMinutes, 210);
+  assert.equal(data.time.paired.actualMinutes, 190);
+  assert.equal(data.time.paired.differenceMinutes, -20);
+  assert.equal(data.time.byProject[0].name, 'Synthetic metrics project');
+  assert.equal(data.insights.overdue[0].title, 'D');
+  assert.equal(data.insights.blocked[0].title, 'D');
+  assert.equal(data.insights.upcomingMilestones[0].title, 'Synthetic milestone');
+  assert.equal(data.insights.upcomingGoals[0].title, 'Synthetic measurable goal');
+  assert.equal(data.insights.overCapacity, false);
+  assert.equal(data.insights.significantTimeDifference, false);
+  assert.deepEqual(
+    [data.time.week.capacityMinutes, data.time.week.plannedMinutes, data.time.week.remainingMinutes],
+    [600, 420, 180],
+  );
+  assert.equal(data.completedByWeek.reduce((sum, item) => sum + item.count, 0), 2);
+  const privateData = await (await request(member, tenant, path)).json();
+  assert.equal(privateData.tasks.total, 0);
+  assert.equal(privateData.projects.active, 0);
+  assert.equal(privateData.time.actualMinutes, 0);
+  const overview = await (await request(owner, tenant, '/overview')).json();
+  assert.deepEqual([overview.tasks.total, overview.tasks.completed, overview.tasks.open], [4, 2, 2]);
+  assert.equal(overview.projects.items[0].progressPercent, 50);
+  assert.equal(overview.projects.items[0].milestones[0].name, 'Synthetic milestone');
+  const privateOverview = await (await request(member, tenant, '/overview')).json();
+  assert.equal(privateOverview.tasks.total, 0);
+  assert.equal(privateOverview.projects.items.length, 0);
+  const otherTenant = await workspace([[owner, 'owner']], false);
+  assert.equal((await request(owner, otherTenant, '/overview')).status, 403);
+  assert.equal((await request(owner, otherTenant, path)).status, 403);
+  assert.equal((await request(owner, tenant, '/analytics?from=2026-01-01&to=2028-01-01&today=2026-01-01&timezone=Europe%2FRome')).status, 400);
+});
+
+test('analytics aggregates beyond list pagination and distinguishes missing estimates and capacity', async () => {
+  const owner = await createIdentity('p09-aggregate@example.test');
+  const tenant = await workspace([[owner, 'owner']]);
+  const date = globalThis.Temporal.Now.plainDateISO('Europe/Rome').toString();
+  for (let index = 0; index < 105; index += 1) {
+    await create(owner, tenant, { title: `Synthetic ${index}`, plannedDate: date, status: 'todo' });
+  }
+  const response = await request(owner, tenant, `/analytics?from=${date}&to=${date}&today=${date}&timezone=Europe%2FRome`);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.tasks.total, 105);
+  assert.equal(data.tasks.plannedToday, 105);
+  assert.equal(data.tasks.withoutEstimate, 105);
+  assert.equal(data.tasks.estimatedCount, 0);
+  assert.equal(data.time.paired.differenceMinutes, null);
+  assert.equal(data.insights.overCapacity, null);
+  const overview = await (await request(owner, tenant, '/overview')).json();
+  assert.equal(overview.tasks.total, 105);
+  assert.equal(overview.tasks.items.length, 5);
+});
+
+test('analytics flags capacity and meaningful paired time differences without inventing data', async () => {
+  const owner = await createIdentity('p09-insight@example.test');
+  const tenant = await workspace([[owner, 'owner']]);
+  const date = globalThis.Temporal.Now.plainDateISO('Europe/Rome').toString();
+  const task = await create(owner, tenant, { title: 'Estimated work', estimatedMinutes: 60 });
+  const post = (path, body) => request(owner, tenant, path, { method: 'POST', body, key: randomUUID() });
+  assert.equal((await post('/time-entries', { taskId: task.id, date, minutes: 120 })).status, 200);
+  assert.equal((await post('/planning/blocks', { title: 'Scheduled work', date, startTime: '10:00', endTime: '11:00', timezone: 'Europe/Rome' })).status, 200);
+  assert.equal((await request(owner, tenant, '/settings', {
+    method: 'PUT', body: { version: 0, weeklyCapacityMinutes: 30, timezone: 'Europe/Rome' },
+  })).status, 200);
+  const response = await request(owner, tenant, `/analytics?from=${date}&to=${date}&today=${date}&timezone=Europe%2FRome`);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.time.paired.differenceMinutes, 60);
+  assert.equal(data.insights.significantTimeDifference, true);
+  assert.equal(data.insights.overCapacity, true);
+  assert.equal(data.time.week.remainingMinutes, 0);
 });

@@ -49,5 +49,7 @@ schema.index({ tenantId: 1, userId: 1, creationKeyHash: 1 }, { unique: true });
 schema.index({ tenantId: 1, userId: 1, archived: 1, status: 1, plannedDate: 1 });
 schema.index({ tenantId: 1, userId: 1, parentTaskId: 1 });
 schema.index({ tenantId: 1, userId: 1, projectId: 1, archived: 1 });
+schema.index({ tenantId: 1, userId: 1, archived: 1, status: 1, completedAt: 1 });
+schema.index({ tenantId: 1, userId: 1, archived: 1, dueDate: 1 });
 
 export default mongoose.model('ProductivityTask', schema);

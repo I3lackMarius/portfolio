@@ -23,5 +23,6 @@ const schema = new mongoose.Schema({
 schema.index({ tenantId: 1, userId: 1, creationKeyHash: 1 }, { unique: true });
 schema.index({ tenantId: 1, userId: 1, projectId: 1, order: 1 });
 schema.index({ tenantId: 1, userId: 1, goalId: 1, status: 1 });
+schema.index({ tenantId: 1, userId: 1, status: 1, targetDate: 1 });
 
 export default mongoose.model('ProductivityMilestone', schema);

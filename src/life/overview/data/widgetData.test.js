@@ -5,6 +5,7 @@ import {
   getFinanceOverviewData,
   getGoalProgress,
   getJournalOverviewData,
+  getProductivityOverviewData,
   getRuntimeOverviewData,
 } from "./widgetData.js";
 
@@ -137,6 +138,7 @@ test("Journal Overview exposes only habit and numeric-goal fields", () => {
     status: "ready",
     items: [{ id: "habit-1", name: "Read", completed: true }],
   });
+
   assert.deepEqual(data["daily-goals"], {
     status: "ready",
     goals: [
@@ -161,4 +163,17 @@ test("Journal Overview exposes only habit and numeric-goal fields", () => {
       }),
     TypeError,
   );
+});
+
+test("Productivity Overview accepts scoped projections and excludes private fields", () => {
+  const data = getProductivityOverviewData({
+    today: "2026-11-15", timezone: "Europe/Rome",
+    tasks: { total: 1, completed: 0, open: 1, items: [{ id: "1", title: "Task", status: "todo", notes: "private" }] },
+    projects: { hasMore: false, items: [{ id: "2", name: "Project", status: "active", progressPercent: 50,
+      notes: "private", milestones: [{ id: "3", name: "Milestone", status: "planned", notes: "private" }] }] },
+  });
+  assert.deepEqual(data["today-tasks"].items, [{ id: "1", title: "Task", status: "todo" }]);
+  assert.equal("notes" in data["projects-progress"].items[0], false);
+  assert.equal("notes" in data["projects-progress"].items[0].milestones[0], false);
+  assert.throws(() => getProductivityOverviewData({ today: "2026-11-15" }), TypeError);
 });

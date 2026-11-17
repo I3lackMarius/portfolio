@@ -16,5 +16,6 @@ const schema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false });
 
 schema.index({ tenantId: 1, userId: 1, taskId: 1, date: 1 }, { unique: true });
+schema.index({ tenantId: 1, userId: 1, completed: 1, completedAt: 1 });
 
 export default mongoose.model('ProductivityOccurrence', schema);
