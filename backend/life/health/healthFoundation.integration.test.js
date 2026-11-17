@@ -307,6 +307,68 @@ test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal 
   assert.equal((await request(ownerIdentity, tenant, 'health', '/profile')).status, 403);
 });
 
+test('all four modules coexist in one workspace without leaking personal projections or crossing entitlements', async () => {
+  const ownerIdentity = await createIdentity('p11-integrated-owner@example.test');
+  const memberIdentity = await createIdentity('p11-integrated-member@example.test');
+  const tenant = await tenantService.createSharedTenant('Synthetic integrated workspace');
+  const journalOnly = await tenantService.createSharedTenant('Synthetic restricted workspace');
+  await membershipRepository.create({ tenantId: tenant._id, userId: ownerIdentity.user._id, role: 'owner' });
+  await membershipRepository.create({ tenantId: tenant._id, userId: memberIdentity.user._id, role: 'member' });
+  await membershipRepository.create({ tenantId: journalOnly._id, userId: ownerIdentity.user._id, role: 'owner' });
+  for (const moduleKey of ['finance', 'journal', 'productivity', 'health']) {
+    await entitlementRepository.create({ tenantId: tenant._id, moduleKey });
+  }
+  await entitlementRepository.create({ tenantId: journalOnly._id, moduleKey: 'journal' });
+  const today = globalThis.Temporal.Now.plainDateISO('Europe/Rome').toString();
+
+  const accountResponse = await request(ownerIdentity, tenant, 'finance', '/accounts', {
+    method: 'POST', key: 'p11-integrated-account',
+    body: { name: 'Synthetic account', type: 'checking', currency: 'EUR', openingBalance: '1000.00', openingDate: today },
+  });
+  assert.equal(accountResponse.status, 201);
+  const account = await accountResponse.json();
+  const expense = await request(ownerIdentity, tenant, 'finance', '/transactions', {
+    method: 'POST', key: 'p11-integrated-expense',
+    body: { accountId: account.id, kind: 'expense', amount: '125.00', bookingDate: today, description: 'Synthetic expense', categoryId: 'system:food' },
+  });
+  assert.equal(expense.status, 201);
+  const task = await request(ownerIdentity, tenant, 'productivity', '/tasks', {
+    method: 'POST', key: 'p11-integrated-task', body: { title: 'Synthetic personal task', plannedDate: today },
+  });
+  assert.equal(task.status, 200);
+  const journal = await request(ownerIdentity, tenant, 'journal', `/entries/${today}`, {
+    method: 'PUT', body: { version: 0, wellbeing: { waterLiters: 2.2 }, reflections: { gratitude: 'Synthetic personal reflection' } },
+  });
+  assert.equal(journal.status, 200);
+
+  const finance = await request(ownerIdentity, tenant, 'finance', `/summary?asOf=${today}`);
+  assert.equal(finance.status, 200);
+  assert.equal((await finance.json()).balancesByCurrency.find(({ currency }) => currency === 'EUR').amountMinor, 87500);
+  const memberFinance = await request(memberIdentity, tenant, 'finance', `/summary?asOf=${today}`);
+  assert.equal((await memberFinance.json()).balancesByCurrency.find(({ currency }) => currency === 'EUR').amountMinor, 87500);
+  const ownerTasks = await (await request(ownerIdentity, tenant, 'productivity', '/overview')).json();
+  const memberTasks = await (await request(memberIdentity, tenant, 'productivity', '/overview')).json();
+  assert.equal(ownerTasks.tasks.total, 1);
+  assert.equal(memberTasks.tasks.total, 0);
+  const health = await request(ownerIdentity, tenant, 'health', `/overview?asOf=${today}`);
+  assert.equal(health.status, 200);
+  const healthBody = await health.json();
+  assert.equal(healthBody.shared.wellbeing.waterLiters, 2.2);
+  assert.equal(JSON.stringify(healthBody).includes('Synthetic personal reflection'), false);
+  const otherHealth = await (await request(memberIdentity, tenant, 'health', `/overview?asOf=${today}`)).json();
+  assert.equal(otherHealth.shared.wellbeing.waterLiters, null);
+  const otherJournal = await request(memberIdentity, tenant, 'journal', `/entries/${today}`);
+  assert.equal(otherJournal.status, 404);
+  assert.equal(JSON.stringify(await otherJournal.json()).includes('Synthetic personal reflection'), false);
+
+  for (const [moduleKey, route] of [
+    ['finance', '/summary'], ['productivity', '/overview'], ['health', '/overview'],
+  ]) {
+    assert.equal((await request(ownerIdentity, journalOnly, moduleKey, route)).status, 403);
+  }
+  assert.equal((await request(ownerIdentity, journalOnly, 'journal', '/settings')).status, 200);
+});
+
 test('profile height history and version conflicts remain user- and tenant-scoped', async () => {
   assert.equal((await service.getProfile(owner)).version, 0);
   const first = await service.saveProfile(owner, { version: 0, heightCm: 180, notes: 'Synthetic note' });
