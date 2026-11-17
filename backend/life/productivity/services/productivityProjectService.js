@@ -7,10 +7,11 @@ import ProductivityGoal from '../models/productivityGoal.js';
 import ProductivityMilestone from '../models/productivityMilestone.js';
 import ProductivityProject from '../models/productivityProject.js';
 import ProductivityTask from '../models/productivityTask.js';
+import ProductivityTimeEntry from '../models/productivityTimeEntry.js';
 import { productivityError } from '../productivityErrors.js';
 import {
   assertProductivityId as id, assertProductivityVersion as version,
-  idempotencyKey, requestHash, scoped as scope,
+  createEntity as create, findReplay, updateEntity as update, scoped as scope,
 } from '../productivityUtils.js';
 
 const publicEntity = (entity) => {
@@ -35,42 +36,6 @@ const findGoal = (context, goalId) =>
   find(ProductivityGoal, context, goalId, 'PRODUCTIVITY_GOAL_NOT_FOUND');
 const findMilestone = (context, milestoneId) =>
   find(ProductivityMilestone, context, milestoneId, 'PRODUCTIVITY_MILESTONE_NOT_FOUND');
-
-const findReplay = async (model, context, key, fingerprintInput) => {
-  const creationKeyHash = idempotencyKey(key);
-  const fingerprint = requestHash(fingerprintInput);
-  const filter = { ...scope(context), creationKeyHash };
-  const existing = await model.findOne(filter).select('+requestHash +creationKeyHash');
-  if (existing && existing.requestHash !== fingerprint) throw productivityError(409, 'IDEMPOTENCY_KEY_REUSED');
-  return { existing, creationKeyHash, fingerprint, filter };
-};
-
-const create = async (model, context, data, key, fingerprintInput = data) => {
-  const { existing, creationKeyHash, fingerprint, filter } = await findReplay(model, context, key, fingerprintInput);
-  if (existing) return existing;
-  try {
-    return await model.create({
-      ...scope(context), ...data, creationKeyHash, requestHash: fingerprint,
-      events: [{ type: 'created', at: new Date() }],
-    });
-  } catch (error) {
-    if (error?.code !== 11000) throw error;
-    const duplicate = await model.findOne(filter).select('+requestHash +creationKeyHash');
-    if (!duplicate) throw error;
-    if (duplicate.requestHash !== fingerprint) throw productivityError(409, 'IDEMPOTENCY_KEY_REUSED');
-    return duplicate;
-  }
-};
-
-const update = async (model, context, current, expectedVersion, changes, event) => {
-  const updated = await model.findOneAndUpdate(
-    { ...scope(context), _id: current._id, version: expectedVersion },
-    { $set: changes, $inc: { version: 1 }, $push: { events: event } },
-    { new: true, runValidators: true },
-  );
-  if (!updated) throw productivityError(409, 'PRODUCTIVITY_VERSION_CONFLICT');
-  return updated;
-};
 
 const changesAndVersion = (body, validate) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new TypeError('Invalid body.');
@@ -99,7 +64,7 @@ const aggregateScope = (context) => ({
 
 const projectMetrics = async (context, projects) => {
   if (!projects.length) return new Map();
-  const rows = await ProductivityTask.aggregate([
+  const [rows, actualRows] = await Promise.all([ProductivityTask.aggregate([
     { $match: { ...aggregateScope(context), projectId: { $in: projects.map((project) => project._id) }, archived: false } },
     { $group: {
       _id: '$projectId',
@@ -111,8 +76,16 @@ const projectMetrics = async (context, projects) => {
       estimatedCount: { $sum: { $cond: [{ $ne: ['$estimatedMinutes', null] }, 1, 0] } },
       lastActivity: { $max: '$updatedAt' },
     } },
-  ]);
-  return new Map(rows.map((row) => [String(row._id), row]));
+  ]), ProductivityTimeEntry.aggregate([
+    { $match: { ...aggregateScope(context), projectId: { $in: projects.map((project) => project._id) }, status: 'active' } },
+    { $group: { _id: '$projectId', actualMinutes: { $sum: '$minutes' } } },
+  ])]);
+  const result = new Map(rows.map((row) => [String(row._id), row]));
+  for (const row of actualRows) {
+    const key = String(row._id);
+    result.set(key, { ...result.get(key), actualMinutes: row.actualMinutes });
+  }
+  return result;
 };
 
 const withProjectMetrics = (project, metrics) => {
@@ -126,7 +99,7 @@ const withProjectMetrics = (project, metrics) => {
       progressPercent: total ? completed / total * 100 : null,
       estimatedMinutes: row?.estimatedCount ? row.estimatedMinutes : null,
       unestimatedTasks: total - (row?.estimatedCount ?? 0),
-      actualMinutes: null,
+      actualMinutes: row?.actualMinutes ?? null,
       lastActivity: row?.lastActivity && row.lastActivity > project.updatedAt ? row.lastActivity : project.updatedAt,
     },
   };

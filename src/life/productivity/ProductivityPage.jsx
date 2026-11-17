@@ -5,6 +5,7 @@ import { Button, ModuleTheme, SelectField, TextField, WidgetCard } from "../comp
 import { useLife } from "../LifeProvider.jsx";
 import { DEFAULT_TIME_ZONE, getDateKey } from "../overview/data/dates.js";
 import { ProductivityProjects } from "./ProductivityProjects.jsx";
+import { ProductivityPlanning } from "./ProductivityPlanning.jsx";
 import "./ProductivityPage.css";
 
 const words = {
@@ -30,8 +31,8 @@ const words = {
     active: "Recurrence active", immutable: "The recurrence schedule cannot be changed after creation.",
     occurrenceFrom: "Occurrences from", occurrenceTo: "Occurrences until", show: "Show occurrences",
     done: "Complete", reopen: "Reopen", occurrenceEmpty: "No occurrences in this period.",
-    page: "Page", limited: "Planning and insights are not yet available.",
-    projects: "Projects", goals: "Goals", project: "Project", milestone: "Milestone",
+    page: "Page", limited: "Productivity insights are not yet available.",
+    projects: "Projects", goals: "Goals", planning: "Planning", project: "Project", milestone: "Milestone",
     noProject: "No project", allProjects: "All projects", noMilestone: "No milestone", moreProjects: "Load more projects", moreMilestones: "Load more milestones",
     statuses: { inbox: "Inbox", todo: "To do", in_progress: "In progress", blocked: "Blocked", completed: "Completed", cancelled: "Cancelled" },
     priorities: { none: "None", low: "Low", medium: "Medium", high: "High", urgent: "Urgent" },
@@ -60,8 +61,8 @@ const words = {
     active: "Ricorrenza attiva", immutable: "La regola di ricorrenza non può essere modificata dopo la creazione.",
     occurrenceFrom: "Occorrenze dal", occurrenceTo: "Occorrenze al", show: "Mostra occorrenze",
     done: "Completa", reopen: "Riapri", occurrenceEmpty: "Nessuna occorrenza nel periodo.",
-    page: "Pagina", limited: "Pianificazione e statistiche non sono ancora disponibili.",
-    projects: "Progetti", goals: "Obiettivi", project: "Progetto", milestone: "Milestone",
+    page: "Pagina", limited: "Le statistiche di produttività non sono ancora disponibili.",
+    projects: "Progetti", goals: "Obiettivi", planning: "Pianificazione", project: "Progetto", milestone: "Milestone",
     noProject: "Nessun progetto", allProjects: "Tutti i progetti", noMilestone: "Nessuna milestone", moreProjects: "Carica altri progetti", moreMilestones: "Carica altre milestone",
     statuses: { inbox: "Inbox", todo: "Da fare", in_progress: "In corso", blocked: "Bloccata", completed: "Completata", cancelled: "Annullata" },
     priorities: { none: "Nessuna", low: "Bassa", medium: "Media", high: "Alta", urgent: "Urgente" },
@@ -163,7 +164,7 @@ export const ProductivityPage = () => {
   }, [selectedTenantId, page, sort, search, priority, statusFilter, projectFilter, tagFilter, dateField, datePresence, from, to, view, today]);
 
   useEffect(() => {
-    if (view === "projects" || view === "goals") return undefined;
+    if (["projects", "goals", "planning"].includes(view)) return undefined;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -364,11 +365,11 @@ export const ProductivityPage = () => {
       <header className="life-page-heading"><div><h1>{text.title}</h1><p>{text.intro}</p></div></header>
       <p className="life-notice">{text.limited}</p>
       <nav aria-label={text.title} className="productivity-nav">
-        {["inbox", "today", "upcoming", "all", "completed", "archived", "projects", "goals"].map((item) => (
+        {["inbox", "today", "upcoming", "all", "completed", "archived", "projects", "goals", "planning"].map((item) => (
           <Button aria-current={view === item ? "page" : undefined} key={item} onClick={() => { abortOccurrences(); selectedTaskId.current = null; setView(item); setPage(1); setProjectPage(1); setSelected(null); }} variant={view === item ? "primary" : "secondary"}>{text[item]}</Button>
         ))}
       </nav>
-      {view === "projects" || view === "goals" ? <ProductivityProjects key={view} mode={view} /> : <>
+      {view === "planning" ? <ProductivityPlanning /> : view === "projects" || view === "goals" ? <ProductivityProjects key={view} mode={view} /> : <>
       <form className="productivity-capture" onSubmit={(event) => capture(event)}>
         <TextField label={text.quick} maxLength={200} onChange={(event) => setQuickTitle(event.target.value)} required value={quickTitle} />
         <Button disabled={busy} type="submit">{text.add}</Button>

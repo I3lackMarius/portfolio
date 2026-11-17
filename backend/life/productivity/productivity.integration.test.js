@@ -17,6 +17,9 @@ import ProductivityOccurrence from './models/productivityOccurrence.js';
 import ProductivityProject from './models/productivityProject.js';
 import ProductivityMilestone from './models/productivityMilestone.js';
 import ProductivityGoal from './models/productivityGoal.js';
+import ProductivityPlanningBlock from './models/productivityPlanningBlock.js';
+import ProductivityTimeEntry from './models/productivityTimeEntry.js';
+import ProductivitySettings from './models/productivitySettings.js';
 import vercelTasksHandler from '../../../api/life/v1/productivity/tasks.js';
 import vercelTaskHandler from '../../../api/life/v1/productivity/tasks/[taskId].js';
 import vercelArchiveHandler from '../../../api/life/v1/productivity/tasks/[taskId]/archive.js';
@@ -28,6 +31,13 @@ import vercelMilestonesHandler from '../../../api/life/v1/productivity/projects/
 import vercelMilestoneHandler from '../../../api/life/v1/productivity/milestones/[milestoneId].js';
 import vercelGoalsHandler from '../../../api/life/v1/productivity/goals.js';
 import vercelGoalHandler from '../../../api/life/v1/productivity/goals/[goalId].js';
+import vercelPlanningHandler from '../../../api/life/v1/productivity/planning.js';
+import vercelBlocksHandler from '../../../api/life/v1/productivity/planning/blocks.js';
+import vercelBlockHandler from '../../../api/life/v1/productivity/planning/blocks/[blockId].js';
+import vercelTimesHandler from '../../../api/life/v1/productivity/time-entries.js';
+import vercelTimeHandler from '../../../api/life/v1/productivity/time-entries/[entryId].js';
+import vercelSummaryHandler from '../../../api/life/v1/productivity/time-summary.js';
+import vercelSettingsHandler from '../../../api/life/v1/productivity/settings.js';
 
 const origin = 'http://localhost:5173';
 let mongo;
@@ -92,6 +102,7 @@ before(async () => {
     User.init(), Session.init(), Tenant.init(), Membership.init(), Entitlement.init(),
     ProductivityTask.init(), ProductivityOccurrence.init(),
     ProductivityProject.init(), ProductivityMilestone.init(), ProductivityGoal.init(),
+    ProductivityPlanningBlock.init(), ProductivityTimeEntry.init(), ProductivitySettings.init(),
   ]);
   server = createServer(app);
   await new Promise((resolve, reject) => {
@@ -112,6 +123,7 @@ beforeEach(async () => {
     User.deleteMany({}), Session.deleteMany({}), Tenant.deleteMany({}), Membership.deleteMany({}),
     Entitlement.deleteMany({}), ProductivityTask.deleteMany({}), ProductivityOccurrence.deleteMany({}),
     ProductivityProject.deleteMany({}), ProductivityMilestone.deleteMany({}), ProductivityGoal.deleteMany({}),
+    ProductivityPlanningBlock.deleteMany({}), ProductivityTimeEntry.deleteMany({}), ProductivitySettings.deleteMany({}),
   ]);
 });
 
@@ -127,6 +139,9 @@ test('explicit Vercel adapters load and dispatch authorized task requests', asyn
     assert.equal(typeof handler, 'function');
   }
   for (const handler of [vercelProjectsHandler, vercelProjectHandler, vercelMilestonesHandler, vercelMilestoneHandler, vercelGoalsHandler, vercelGoalHandler]) {
+    assert.equal(typeof handler, 'function');
+  }
+  for (const handler of [vercelPlanningHandler, vercelBlocksHandler, vercelBlockHandler, vercelTimesHandler, vercelTimeHandler, vercelSummaryHandler, vercelSettingsHandler]) {
     assert.equal(typeof handler, 'function');
   }
   const owner = await createIdentity('p09-owner@example.test');
@@ -415,4 +430,108 @@ test('goal and milestone writes enforce isolation, CSRF, optimistic concurrency 
   })).status, 200);
   assert.equal((await (await post('/goals', goalBody, goalKey)).json()).id, goal.id);
   assert.equal((await (await post(`/projects/${project.id}/milestones`, milestoneBody, milestoneKey)).json()).id, milestone.id);
+});
+
+test('planner separates planned and actual time, warns on overlaps and preserves corrections', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const tenant = await workspace([[owner, 'owner']]);
+  const post = (path, body, key = randomUUID()) => request(owner, tenant, path, { method: 'POST', body, key });
+  const project = await (await post('/projects', { name: 'Synthetic project' })).json();
+  const task = await create(owner, tenant, { title: 'Synthetic task', projectId: project.id, plannedDate: '2025-03-24', estimatedMinutes: 45 });
+  const settings = await (await request(owner, tenant, '/settings', {
+    method: 'PUT', body: { version: 0, weeklyCapacityMinutes: 60, timezone: 'Europe/Rome' },
+  })).json();
+  assert.equal(settings.weeklyCapacityMinutes, 60);
+  const key = randomUUID();
+  const blockBody = {
+    title: 'Synthetic block', date: '2025-03-24', startTime: '09:00', endTime: '10:00',
+    timezone: 'Europe/Rome', taskId: task.id,
+  };
+  const block = await (await post('/planning/blocks', blockBody, key)).json();
+  assert.equal(block.projectId, project.id);
+  assert.equal((await (await post('/planning/blocks', blockBody, key)).json()).id, block.id);
+  await post('/planning/blocks', { ...blockBody, title: 'Overlap', startTime: '09:30', endTime: '10:30' });
+  const entry = await (await post('/time-entries', { taskId: task.id, date: '2025-03-24', mode: 'duration', minutes: 25 })).json();
+  assert.equal(entry.projectId, project.id);
+  const correctedResponse = await request(owner, tenant, `/time-entries/${entry.id}`, {
+    method: 'PATCH', body: { version: entry.version, minutes: 35 },
+  });
+  const corrected = await correctedResponse.json();
+  assert.equal(corrected.events.at(-1).previousMinutes, 25);
+  const plannerResponse = await request(owner, tenant, '/planning?from=2025-03-24&to=2025-03-30');
+  const planner = await plannerResponse.json();
+  assert.equal(plannerResponse.status, 200);
+  assert.equal(planner.blocks.length, 2);
+  assert.ok(planner.blocks.every((item) => item.hasConflict));
+  assert.deepEqual(planner.totals, { plannedMinutes: 120, actualMinutes: 35, weeklyCapacityMinutes: 60, overCapacity: true });
+  assert.equal(planner.scheduled[0].id, task.id);
+  const dashboard = await (await request(owner, tenant, `/projects/${project.id}`)).json();
+  assert.equal(dashboard.metrics.estimatedMinutes, 45);
+  assert.equal(dashboard.metrics.actualMinutes, 35);
+  const summary = await (await request(owner, tenant, `/time-summary?from=2025-03-24&to=2025-03-30&taskId=${task.id}&projectId=${project.id}`)).json();
+  assert.equal(summary.totalMinutes, 35);
+  assert.deepEqual(summary.items, [{ taskId: task.id, projectId: project.id, minutes: 35 }]);
+  const cancelled = await request(owner, tenant, `/time-entries/${entry.id}`, {
+    method: 'PATCH', body: { version: corrected.version, status: 'cancelled' },
+  });
+  assert.equal(cancelled.status, 200);
+  assert.equal((await (await request(owner, tenant, '/planning?from=2025-03-24&to=2025-03-30')).json()).totals.actualMinutes, 0);
+  const including = await (await request(owner, tenant, '/planning?from=2025-03-24&to=2025-03-30&includeCancelled=true')).json();
+  assert.equal(including.entries[0].status, 'cancelled');
+  assert.equal(including.totals.actualMinutes, 0);
+  const restored = await request(owner, tenant, `/time-entries/${entry.id}`, {
+    method: 'PATCH', body: { version: including.entries[0].version, status: 'active' },
+  });
+  assert.equal(restored.status, 200);
+  assert.equal((await (await request(owner, tenant, '/planning?from=2025-03-24&to=2025-03-30')).json()).totals.actualMinutes, 35);
+});
+
+test('planner validates recurring occurrences, time zones, privacy and concurrent changes', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const member = await createIdentity('p09-member@example.test');
+  const tenant = await workspace([[owner, 'owner'], [member, 'member']]);
+  const task = await create(member, tenant, { title: 'Recurring task', recurrence: { frequency: 'daily', startDate: '2025-03-28' } });
+  const body = {
+    title: 'Recurring work', date: '2025-03-30', startTime: '01:30', endTime: '03:30',
+    timezone: 'Europe/Rome', taskId: task.id, occurrenceDate: '2025-03-29',
+  };
+  const response = await request(member, tenant, '/planning/blocks', { method: 'POST', body, key: randomUUID() });
+  assert.equal(response.status, 200);
+  const block = await response.json();
+  assert.equal(block.minutes, 60);
+  assert.equal((await request(owner, tenant, `/planning/blocks/${block.id}`, {
+    method: 'PATCH', body: { version: block.version, title: 'Not allowed' },
+  })).status, 404);
+  const invalid = await request(member, tenant, '/planning/blocks', {
+    method: 'POST', body: { ...body, startTime: '02:30' }, key: randomUUID(),
+  });
+  assert.equal(invalid.status, 400);
+  const planner = await (await request(member, tenant, '/planning?from=2025-03-29&to=2025-03-30')).json();
+  assert.deepEqual(planner.occurrences.map((item) => item.date), ['2025-03-29', '2025-03-30']);
+  const results = await Promise.all(['One', 'Two'].map((title) =>
+    request(member, tenant, `/planning/blocks/${block.id}`, { method: 'PATCH', body: { version: block.version, title } })));
+  assert.deepEqual(results.map((item) => item.status).sort(), [200, 409]);
+  const crossUser = await request(owner, tenant, '/time-entries', {
+    method: 'POST', body: { taskId: task.id, date: '2025-03-29', occurrenceDate: '2025-03-29', minutes: 5 }, key: randomUUID(),
+  });
+  assert.equal(crossUser.status, 404);
+});
+
+test('manual time intervals resolve repeated clock times and settings reject stale updates', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const tenant = await workspace([[owner, 'owner']]);
+  const task = await create(owner, tenant, { title: 'Synthetic interval task' });
+  const interval = {
+    taskId: task.id, date: '2025-10-26', mode: 'interval', startTime: '02:30', endTime: '03:30', timezone: 'Europe/Rome',
+  };
+  const ambiguous = await request(owner, tenant, '/time-entries', { method: 'POST', body: interval, key: randomUUID() });
+  assert.equal(ambiguous.status, 400);
+  const response = await request(owner, tenant, '/time-entries', {
+    method: 'POST', body: { ...interval, startChoice: 'earlier' }, key: randomUUID(),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).minutes, 120);
+  const body = { version: 0, weeklyCapacityMinutes: 0, timezone: 'Europe/Rome' };
+  assert.equal((await request(owner, tenant, '/settings', { method: 'PUT', body })).status, 200);
+  assert.equal((await request(owner, tenant, '/settings', { method: 'PUT', body })).status, 409);
 });

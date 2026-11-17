@@ -4,6 +4,7 @@ import { requireModuleEntitlement } from '../../middleware/tenantAuthorization.j
 import { mapProductivityError } from '../productivityErrors.js';
 import { productivityTaskService as service } from '../services/productivityTaskService.js';
 import { productivityProjectService as projects } from '../services/productivityProjectService.js';
+import { productivityPlanningService as planning } from '../services/productivityPlanningService.js';
 
 const router = express.Router();
 const handle = (action) => async (req, res, next) => {
@@ -38,5 +39,13 @@ router.get('/goals', handle((req, context) => projects.listGoals(context, req.qu
 router.post('/goals', handle((req, context) => projects.createGoal(context, req.body, req.get('Idempotency-Key'))));
 router.get('/goals/:goalId', handle((req, context) => projects.getGoal(context, req.params.goalId)));
 router.patch('/goals/:goalId', handle((req, context) => projects.updateGoal(context, req.params.goalId, req.body)));
+router.get('/planning', handle((req, context) => planning.planner(context, req.query)));
+router.post('/planning/blocks', handle((req, context) => planning.createBlock(context, req.body, req.get('Idempotency-Key'))));
+router.patch('/planning/blocks/:blockId', handle((req, context) => planning.updateBlock(context, req.params.blockId, req.body)));
+router.post('/time-entries', handle((req, context) => planning.createTimeEntry(context, req.body, req.get('Idempotency-Key'))));
+router.patch('/time-entries/:entryId', handle((req, context) => planning.updateTimeEntry(context, req.params.entryId, req.body)));
+router.get('/time-summary', handle((req, context) => planning.timeSummary(context, req.query)));
+router.get('/settings', handle((req, context) => planning.getSettings(context)));
+router.put('/settings', handle((req, context) => planning.updateSettings(context, req.body)));
 
 export default router;

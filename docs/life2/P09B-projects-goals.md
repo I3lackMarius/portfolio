@@ -16,7 +16,8 @@ checks and no-store responses continue to apply.
   work completed and never changes the project status.
 - Open tasks are inbox, to-do, in-progress or blocked tasks. Estimated minutes
   sum only known estimates and the response also reports the number of tasks
-  without estimates. Actual time is explicitly unavailable until P09C.
+  without estimates. P09C adds actual time from active manual time entries;
+  without entries the project reports actual time as unavailable.
 - Milestone completion is explicit. Milestones can be ordered and have target
   dates; each milestone may reference one milestone-based goal. A goal can
   collect milestones from multiple projects; each linked, non-cancelled
@@ -68,6 +69,7 @@ confirmed the task links after reload. These are not the P09D E2E or responsive
 matrix. A production Vite build with an empty environment directory passed;
 the existing Browserslist, `three-stdlib` eval and large-chunk warnings remain.
 
-Planning, manual time entries, actual time aggregation, insights and the
-Overview integration remain P09C/P09D work. No real environment, external
-service or production database was used.
+At this checkpoint planning, manual time entries and actual time aggregation
+were P09C work; see the P09C report for their implementation. Insights and
+Overview integration remain P09D work. No real environment, external service
+or production database was used.
