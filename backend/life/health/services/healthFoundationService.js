@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
-import { DEFAULT_JOURNAL_TIME_ZONE, assertJournalDate } from '../../journal/domain/journal.js';
+import { DEFAULT_JOURNAL_TIME_ZONE, assertJournalDate, getJournalDate } from '../../journal/domain/journal.js';
 import {
   BODY_LIMITS,
   PERSONAL_GOAL_UNITS,
@@ -15,6 +15,7 @@ import { healthError } from '../healthErrors.js';
 import HealthBodyMeasurement from '../models/healthBodyMeasurement.js';
 import HealthGoal from '../models/healthGoal.js';
 import HealthProfile from '../models/healthProfile.js';
+import { HealthWorkoutSession } from '../models/fitnessModels.js';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const scope = (context) => {
@@ -42,10 +43,10 @@ const keyAndHash = (key, body) => {
   }
   return { creationKeyHash: hash(key), requestHash: hash(JSON.stringify(body)) };
 };
-const create = async (model, context, data, key, fingerprint) => {
+const create = async (model, context, data, key, fingerprint, session = null) => {
   const hashes = keyAndHash(key, fingerprint);
   const filter = { ...scope(context), creationKeyHash: hashes.creationKeyHash };
-  const find = () => model.findOne(filter).select('+requestHash +creationKeyHash');
+  const find = () => model.findOne(filter).select('+requestHash +creationKeyHash').session(session);
   const replay = (existing) => {
     if (existing.requestHash !== hashes.requestHash) throw healthError(409, 'IDEMPOTENCY_KEY_REUSED');
     return publicEntity(existing);
@@ -53,9 +54,10 @@ const create = async (model, context, data, key, fingerprint) => {
   const existing = await find();
   if (existing) return replay(existing);
   try {
-    return publicEntity(await model.create({ ...scope(context), ...data, ...hashes }));
+    const [created] = await model.create([{ ...scope(context), ...data, ...hashes }], { session });
+    return publicEntity(created);
   } catch (error) {
-    if (error?.code !== 11000) throw error;
+    if (error?.code !== 11000 || session) throw error;
     const duplicate = await find();
     if (!duplicate) throw error;
     return replay(duplicate);
@@ -66,11 +68,11 @@ const read = async (model, context, entityId, code, extra = {}) => {
   if (!item) throw healthError(404, code);
   return item;
 };
-const update = async (model, context, current, expectedVersion, changes) => {
+const update = async (model, context, current, expectedVersion, changes, session = null) => {
   const result = await model.findOneAndUpdate(
     { ...scope(context), _id: current._id, version: expectedVersion },
     { $set: changes, $inc: { version: 1 } },
-    { new: true, runValidators: true },
+    { new: true, runValidators: true, session },
   );
   if (!result) throw healthError(409, 'HEALTH_VERSION_CONFLICT');
   return result;
@@ -101,6 +103,19 @@ const changesAndVersion = (body, validate) => {
 const bodyResponse = (entity) => {
   const result = publicEntity(entity);
   return { ...result, bmi: calculateBmi(result.weightKg, result.heightCm) };
+};
+
+export {
+  scope as healthScope,
+  version as healthVersion,
+  publicEntity as publicHealthEntity,
+  create as createHealthEntity,
+  read as readHealthEntity,
+  update as updateHealthEntity,
+  page as healthPage,
+  listPage as healthListPage,
+  changesAndVersion as healthChangesAndVersion,
+  keyAndHash as healthKeyAndHash,
 };
 
 export const healthFoundationService = {
@@ -214,13 +229,28 @@ export const healthFoundationService = {
     const goals = await HealthGoal.find(filter).sort({ createdAt: -1, _id: -1 })
       .skip(pagination.skip).limit(pagination.limit + 1);
     const result = listPage(goals, pagination.limit, pagination.index);
+    const hasWorkoutGoal = result.items.some((goal) => goal.metric === 'workoutFrequency');
+    let today;
+    let weekStart;
+    if (hasWorkoutGoal) {
+      const profile = await HealthProfile.findOne(scope(context)).select('timezone');
+      today = getJournalDate(new Date(), profile?.timezone ?? DEFAULT_JOURNAL_TIME_ZONE);
+      const day = new Date(`${today}T12:00:00.000Z`);
+      day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+      weekStart = day.toISOString().slice(0, 10);
+    }
     const items = await Promise.all(result.items.map(async (goal) => {
       const current = Object.hasOwn(BODY_LIMITS, goal.metric)
         ? await HealthBodyMeasurement.findOne({
           ...scope(context), deletedAt: null, date: { $gte: goal.startDate }, [goal.metric]: { $ne: null },
         }).sort({ date: -1, recordedAt: -1, _id: -1 }).select(goal.metric)
         : null;
-      const value = current?.[goal.metric] ?? null;
+      const value = goal.metric === 'workoutFrequency' && goal.startDate <= today
+        ? await HealthWorkoutSession.countDocuments({
+          ...scope(context), deletedAt: null, status: 'completed',
+          date: { $gte: goal.startDate > weekStart ? goal.startDate : weekStart, $lte: today },
+        })
+        : current?.[goal.metric] ?? null;
       return {
         ...goal, unit: PERSONAL_GOAL_UNITS[goal.metric],
         progress: { current: value, difference: value === null ? null : Math.round((value - goal.target) * 100) / 100 },

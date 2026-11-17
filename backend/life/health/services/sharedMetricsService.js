@@ -171,7 +171,7 @@ export const sharedMetricsService = {
       const hasLegacyValue = field === 'mood'
         ? Boolean(existing?.mood?.length)
         : existing?.wellbeing?.[field] != null;
-      return source === 'journal' || (!source && hasLegacyValue);
+      return source === 'journal' || source === 'workout' || (!source && hasLegacyValue);
     });
     if (overwritesJournalValue && !request.confirmReplace) {
       throw journalError(409, 'SHARED_METRIC_RECONCILIATION_REQUIRED');

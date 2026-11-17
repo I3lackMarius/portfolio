@@ -7,6 +7,7 @@ import test, { after, before, beforeEach } from 'node:test';
 import HealthBodyMeasurement from './models/healthBodyMeasurement.js';
 import HealthGoal from './models/healthGoal.js';
 import HealthProfile from './models/healthProfile.js';
+import { HealthExercise, HealthWorkoutSession, HealthWorkoutTemplate } from './models/fitnessModels.js';
 import { healthFoundationService as service } from './services/healthFoundationService.js';
 import app from '../../app.js';
 import User from '../../models/User.js';
@@ -27,6 +28,9 @@ import vercelGoal from '../../../api/life/v1/health/goals/[id].js';
 import vercelMetrics from '../../../api/life/v1/health/metrics/[date].js';
 import vercelTargets from '../../../api/life/v1/health/targets.js';
 import vercelExport from '../../../api/life/v1/health/export.js';
+import vercelFitnessSessions from '../../../api/life/v1/health/fitness/sessions.js';
+import vercelFitnessSession from '../../../api/life/v1/health/fitness/sessions/[id].js';
+import vercelFitnessReconcile from '../../../api/life/v1/health/fitness/reconcile/[date].js';
 
 let mongo;
 let server;
@@ -51,6 +55,7 @@ before(async () => {
   await Promise.all([
     HealthProfile.init(), HealthBodyMeasurement.init(), HealthGoal.init(), User.init(),
     Session.init(), Entitlement.init(), Membership.init(), Tenant.init(), JournalEntry.init(), JournalProfile.init(),
+    HealthExercise.init(), HealthWorkoutTemplate.init(), HealthWorkoutSession.init(),
   ]);
   server = createServer(app);
   await new Promise((resolve, reject) => {
@@ -73,6 +78,7 @@ beforeEach(async () => {
     HealthGoal.deleteMany({}),
     User.deleteMany({}), Session.deleteMany({}), Entitlement.deleteMany({}),
     Membership.deleteMany({}), Tenant.deleteMany({}), JournalEntry.deleteMany({}), JournalProfile.deleteMany({}),
+    HealthExercise.deleteMany({}), HealthWorkoutTemplate.deleteMany({}), HealthWorkoutSession.deleteMany({}),
   ]);
 });
 
@@ -114,7 +120,7 @@ const request = (identity, tenant, module, path, { method = 'GET', body, key, cs
 test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal metrics', async () => {
   for (const handler of [
     vercelProfile, vercelMeasurements, vercelMeasurement, vercelSummary,
-    vercelGoals, vercelGoal, vercelMetrics, vercelTargets, vercelExport,
+    vercelGoals, vercelGoal, vercelMetrics, vercelTargets, vercelExport, vercelFitnessSessions, vercelFitnessSession, vercelFitnessReconcile,
   ]) assert.equal(typeof handler, 'function');
   const member = await createIdentity('p10-member@example.test');
   const ownerIdentity = await createIdentity('p10-owner@example.test');
@@ -180,8 +186,40 @@ test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal 
   assert.equal((await request(member, withoutHealth, 'health', '/profile')).status, 403);
   assert.equal((await request(member, healthOnly, 'journal', '/settings')).status, 403);
   assert.equal((await request(member, healthOnly, 'health', '/profile')).status, 200);
+  const sessionBody = { date: '2025-03-08', timezone: 'Europe/Rome', type: 'strength' };
+  assert.equal((await request(member, healthOnly, 'health', '/fitness/sessions', {
+    method: 'POST', body: sessionBody, key: 'http-fitness-no-csrf', csrf: false,
+  })).status, 403);
+  const workout = await request(member, healthOnly, 'health', '/fitness/sessions', {
+    method: 'POST', body: sessionBody, key: 'http-fitness-session',
+  });
+  assert.equal(workout.status, 200);
+  const workoutId = (await workout.json()).id;
+  assert.equal((await request(member, healthOnly, 'health', `/fitness/sessions/${workoutId}`, {
+    method: 'PATCH', body: { version: 1, status: 'completed', durationMinutes: 60 },
+  })).status, 200);
+  const reconcileBody = { version: 0, expectedMinutes: 60, confirmReplace: true };
+  assert.equal((await request(member, healthOnly, 'health', '/fitness/reconcile/2025-03-08', {
+    method: 'POST', body: reconcileBody, key: 'http-reconcile-csrf', csrf: false,
+  })).status, 403);
+  assert.equal((await request(member, healthOnly, 'health', '/fitness/reconcile/2025-03-08', {
+    method: 'POST', body: reconcileBody, key: 'http-reconcile-valid',
+  })).status, 200);
+  const vercelReconcile = await fetch(`${vercelBaseUrl}/api/life/v1/health/fitness/reconcile/2025-03-08?tenantId=${healthOnly._id}`, {
+    method: 'POST',
+    headers: {
+      Origin: 'http://localhost:5173', Cookie: member.cookie, 'Content-Type': 'application/json',
+      'X-CSRF-Token': member.csrf, 'Idempotency-Key': 'http-reconcile-valid',
+    },
+    body: JSON.stringify(reconcileBody),
+  });
+  assert.equal(vercelReconcile.status, 200);
+  assert.equal((await (await request(member, healthOnly, 'health', '/metrics/2025-03-08')).json()).provenance.workoutMinutes.source, 'workout');
+  assert.equal((await request(member, withoutHealth, 'health', '/fitness/sessions')).status, 403);
+  assert.equal((await request(ownerIdentity, tenant, 'health', `/fitness/sessions/${workoutId}`)).status, 404);
+  assert.equal((await request(expired, tenant, 'health', '/fitness/sessions')).status, 401);
   const healthOnlyMetric = await request(member, healthOnly, 'health', '/metrics/2025-03-08', {
-    method: 'PATCH', body: { version: 0, wellbeing: { sleepHours: 7 } }, key: 'health-only-key',
+    method: 'PATCH', body: { version: 1, wellbeing: { sleepHours: 7 } }, key: 'health-only-key',
   });
   assert.equal(healthOnlyMetric.status, 200);
   const vercelResponse = await fetch(`${vercelBaseUrl}/api/life/v1/health/profile?tenantId=${healthOnly._id}`, {

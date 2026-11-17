@@ -174,7 +174,7 @@ const messages = {
     saveSettings: "Save settings",
     settingsSaved: "Settings saved.",
     versionConflict: "This entry changed in another session. Reload it before saving again.",
-    confirmHealthReplacement: "Replace values previously recorded in Health?",
+    confirmHealthReplacement: "Replace values previously recorded in Health or derived from workouts?",
     invalidInput: "Check the date, timezone, and wellbeing values.",
     sessionExpired: "Your session has expired. Sign in again to continue.",
     searchFailed: "Search could not be completed.",
@@ -286,7 +286,7 @@ const messages = {
     saveSettings: "Salva impostazioni",
     settingsSaved: "Impostazioni salvate.",
     versionConflict: "Questa voce è cambiata in un'altra sessione. Ricaricala prima di salvare.",
-    confirmHealthReplacement: "Sostituire valori inseriti in Salute?",
+    confirmHealthReplacement: "Sostituire valori inseriti in Salute o derivati dagli allenamenti?",
     invalidInput: "Controlla data, fuso orario e valori del benessere.",
     sessionExpired: "La sessione è scaduta. Accedi di nuovo per continuare.",
     searchFailed: "Impossibile completare la ricerca.",
@@ -892,7 +892,7 @@ export const JournalPage = () => {
         ? currentEntry.content.mood
         : currentEntry.content.wellbeing?.[field] ?? null;
       const hasValue = field === "mood" ? previous.length > 0 : previous !== null;
-      return hasValue && currentEntry.entry?.sharedMetricProvenance?.[field]?.source === "health" &&
+      return hasValue && ["health", "workout"].includes(currentEntry.entry?.sharedMetricProvenance?.[field]?.source) &&
         JSON.stringify(previous) !== JSON.stringify(next);
     });
     if (replacesHealth && !window.confirm(text.confirmHealthReplacement)) return;

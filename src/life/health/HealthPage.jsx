@@ -6,12 +6,13 @@ import { Button, MetricCard, SelectField, TextField, WidgetCard } from "../compo
 import { useLife } from "../LifeProvider.jsx";
 import { DEFAULT_TIME_ZONE, getDateKey } from "../overview/data/dates.js";
 import { canonicalMeasurement, displayMeasurement, measurementLabel, measurementUnit } from "./units.js";
+import { FitnessPage } from "./FitnessPage.jsx";
 import "./HealthPage.css";
 
 const words = {
   en: {
     title: "Health", intro: "Your personal measurements and daily wellbeing in this workspace.",
-    overview: "Overview", body: "Body", goals: "Goals", lifestyle: "Lifestyle", settings: "Settings",
+    overview: "Overview", body: "Body", goals: "Goals", fitness: "Fitness", lifestyle: "Lifestyle", settings: "Settings",
     loading: "Loading Health…", error: "Health data could not be loaded or saved. Please try again.",
     conflict: "This record changed in another session. Reload it before saving.",
     saved: "Saved.", reload: "Reload", latest: "Latest weight", previous: "Change from previous",
@@ -32,8 +33,8 @@ const words = {
     shared: "Daily shared metrics", sharedHelp: "Changes also appear in Journal. Saving replaces the selected values.",
     sleepHours: "Sleep (hours)", waterLiters: "Water (liters)", steps: "Steps",
     workoutMinutes: "Activity (minutes)", energy: "Energy (1–10)", mood: "Mood",
-    source: "Source", legacy: "Existing Journal data", journal: "Journal", health: "Health",
-    confirmReplace: "Replace values previously recorded in Journal or from an unknown source?",
+    source: "Source", legacy: "Existing Journal data", journal: "Journal", health: "Health", workout: "Workout sessions",
+    confirmReplace: "Replace values recorded in Journal, derived from workouts or from an unknown source?",
     targets: "Shared daily targets", targetsHelp: "These targets are shared with Journal. Leave blank for no target.",
     export: "Export personal Health data", exporting: "Exporting…", units: "Preferred units",
     metricUnits: "Metric", imperialUnits: "Imperial", metricStorage: "Canonical values are stored in kg and cm.",
@@ -42,7 +43,7 @@ const words = {
   },
   it: {
     title: "Salute", intro: "Le tue misurazioni personali e il benessere quotidiano in questo spazio.",
-    overview: "Panoramica", body: "Corpo", goals: "Obiettivi", lifestyle: "Stile di vita", settings: "Impostazioni",
+    overview: "Panoramica", body: "Corpo", goals: "Obiettivi", fitness: "Allenamenti", lifestyle: "Stile di vita", settings: "Impostazioni",
     loading: "Caricamento Salute…", error: "Impossibile caricare o salvare i dati. Riprova.",
     conflict: "Questo elemento è cambiato in un'altra sessione. Ricaricalo prima di salvare.",
     saved: "Salvato.", reload: "Ricarica", latest: "Ultimo peso", previous: "Variazione precedente",
@@ -63,8 +64,8 @@ const words = {
     shared: "Metriche giornaliere condivise", sharedHelp: "Le modifiche compaiono anche in Journal. Il salvataggio sostituisce i valori selezionati.",
     sleepHours: "Sonno (ore)", waterLiters: "Acqua (litri)", steps: "Passi",
     workoutMinutes: "Attività (minuti)", energy: "Energia (1–10)", mood: "Umore",
-    source: "Fonte", legacy: "Dati Journal esistenti", journal: "Journal", health: "Salute",
-    confirmReplace: "Sostituire valori inseriti in Journal o provenienti da fonte sconosciuta?",
+    source: "Fonte", legacy: "Dati Journal esistenti", journal: "Journal", health: "Salute", workout: "Sessioni di allenamento",
+    confirmReplace: "Sostituire valori inseriti in Journal, derivati dagli allenamenti o provenienti da fonte sconosciuta?",
     targets: "Obiettivi giornalieri condivisi", targetsHelp: "Questi obiettivi sono condivisi con Journal. Lascia vuoto per disattivarli.",
     export: "Esporta i dati personali Salute", exporting: "Esportazione…", units: "Unità preferite",
     metricUnits: "Metriche", imperialUnits: "Imperiali", metricStorage: "I valori canonici sono salvati in kg e cm.",
@@ -299,7 +300,7 @@ export const HealthPage = () => {
   const saveDaily = async (event) => {
     event.preventDefault();
     const wellbeing = Object.fromEntries(sharedFields.map((field) => [field, numberOrNull(daily.wellbeing[field])]));
-    const replacing = sharedFields.some((field) => ["journal", "legacy"].includes(data.daily.provenance[field]?.source) &&
+    const replacing = sharedFields.some((field) => ["journal", "legacy", "workout"].includes(data.daily.provenance[field]?.source) &&
       wellbeing[field] !== data.daily.wellbeing[field]) ||
       (["journal", "legacy"].includes(data.daily.provenance.mood?.source) &&
         JSON.stringify(daily.mood) !== JSON.stringify(data.daily.mood));
@@ -329,7 +330,7 @@ export const HealthPage = () => {
         params: { ...params, section: "profile" }, signal: controller.signal,
       });
       const result = { ...profileData };
-      for (const section of ["measurements", "goals", "metrics"]) {
+      for (const section of ["measurements", "goals", "metrics", "fitness-exercises", "fitness-templates", "fitness-sessions"]) {
         result[section] = [];
         let nextPage = 1;
         let hasMore = true;
@@ -372,8 +373,8 @@ export const HealthPage = () => {
     <section className="life-page health-page">
       <header className="life-page-heading"><div><h1>{text.title}</h1><p>{text.intro}</p></div></header>
       <nav className="health-tabs" aria-label={text.title}>
-        {["overview", "body", "goals", "lifestyle", "settings"].map((item) =>
-          <Button key={item} variant={view === item ? "primary" : "secondary"} onClick={() => setView(item)}>{text[item]}</Button>)}
+        {["overview", "body", "goals", "fitness", "lifestyle", "settings"].map((item) =>
+          <Button key={item} variant={view === item ? "primary" : "secondary"} onClick={() => { if (view === "fitness" && item !== "fitness") setReload((value) => value + 1); setView(item); }}>{text[item]}</Button>)}
       </nav>
       {error && <p className="life-notice" role="alert">{error === "conflict" ? text.conflict : text.error} <Button variant="ghost" onClick={() => setReload((value) => value + 1)}>{text.reload}</Button></p>}
       {message && <p className="life-notice" role="status">{message}</p>}
@@ -424,6 +425,7 @@ export const HealthPage = () => {
               {item.status !== "archived" && <Button variant="secondary" disabled={busy} onClick={() => mutate("patch", `/goals/${item.id}`, { version: item.version, status: "archived" })}>{text.archive}</Button>}</div></li>)}</ul>}
         <div className="health-actions"><Button variant="secondary" disabled={goalPage === 1} onClick={() => setGoalPage((value) => value - 1)}>{text.firstPage}</Button><span>{text.page} {goalPage}</span><Button variant="secondary" disabled={!data.goals.hasMore} onClick={() => setGoalPage((value) => value + 1)}>{text.nextPage}</Button></div>
       </WidgetCard>}
+      {view === "fitness" && <FitnessPage key={selectedTenantId} tenantId={selectedTenantId} timezone={data.profile.timezone} />}
       {view === "lifestyle" && <WidgetCard module="health" title={text.shared} description={text.sharedHelp}>
         <TextField type="date" label={text.date} value={date} onChange={(event) => { dateManuallySelected.current = true; setDate(event.target.value); }} />
         <form className="health-form" onSubmit={saveDaily}>

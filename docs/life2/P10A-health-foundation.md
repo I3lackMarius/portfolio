@@ -91,9 +91,12 @@ version and `confirm: "delete-profile"`.
 - Health-only and Journal-only API entitlement checks and basic same-tenant
   privacy were tested with synthetic identities, but the complete P10
   privacy, concurrency, export and browser acceptance matrix remains.
-- Workout-frequency goals have no calculated progress until Fitness exists.
-- Fitness sessions, exercise libraries, nutrition, recipes, Health Overview
-  widgets, workout reconciliation and P10D analytics do not exist yet.
+- At the P10A checkpoint, workout-frequency goals had no calculated progress.
+  The subsequent P10B work adds this calculation; see
+  [`P10B-fitness-workouts.md`](./P10B-fitness-workouts.md).
+- At the P10A checkpoint, Fitness sessions, exercise libraries, nutrition,
+  recipes, Health Overview widgets, workout reconciliation and P10D
+  analytics had not been implemented.
 
 ## Synthetic validation
 

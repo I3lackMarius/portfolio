@@ -4,6 +4,8 @@ import { requireModuleEntitlement } from '../../middleware/tenantAuthorization.j
 import { journalService } from '../../journal/services/journalService.js';
 import { mapHealthError } from '../healthErrors.js';
 import { healthFoundationService as health } from '../services/healthFoundationService.js';
+import { fitnessService as fitness } from '../services/fitnessService.js';
+import { reconcileWorkoutDay } from '../services/workoutReconciliation.js';
 import { sharedMetricsService as metrics } from '../services/sharedMetricsService.js';
 
 const router = express.Router();
@@ -46,11 +48,33 @@ router.patch('/targets', handle((req, context) => {
   }
   return journalService.updateSettings(context, req.body);
 }));
+router.get('/fitness/exercises', handle((req, context) => fitness.listExercises(context, req.query)));
+router.post('/fitness/exercises', handle((req, context) =>
+  fitness.createExercise(context, req.body, req.get('Idempotency-Key'))));
+router.patch('/fitness/exercises/:id', handle((req, context) => fitness.updateExercise(context, req.params.id, req.body)));
+router.get('/fitness/templates', handle((req, context) => fitness.listTemplates(context, req.query)));
+router.post('/fitness/templates', handle((req, context) =>
+  fitness.createTemplate(context, req.body, req.get('Idempotency-Key'))));
+router.patch('/fitness/templates/:id', handle((req, context) => fitness.updateTemplate(context, req.params.id, req.body)));
+router.post('/fitness/templates/:id/duplicate', handle((req, context) =>
+  fitness.duplicateTemplate(context, req.params.id, req.body, req.get('Idempotency-Key'))));
+router.get('/fitness/sessions', handle((req, context) => fitness.listSessions(context, req.query)));
+router.post('/fitness/sessions', handle((req, context) =>
+  fitness.createSession(context, req.body, req.get('Idempotency-Key'))));
+router.get('/fitness/sessions/:id', handle((req, context) => fitness.getSession(context, req.params.id)));
+router.patch('/fitness/sessions/:id', handle((req, context) => fitness.updateSession(context, req.params.id, req.body)));
+router.delete('/fitness/sessions/:id', handle((req, context) => fitness.deleteSession(context, req.params.id, req.body)));
+router.get('/fitness/progression', handle((req, context) => fitness.progression(context, req.query)));
+router.post('/fitness/reconcile/:date', handle((req, context) =>
+  reconcileWorkoutDay(context, req.params.date, req.body, req.get('Idempotency-Key'))));
 router.get('/export', handle(async (req, context) => {
   const { section, ...query } = req.query;
   if (section === 'metrics') return metrics.listForExport(context, req.query);
   if (section === 'measurements') return health.exportMeasurements(context, query);
   if (section === 'goals') return health.listGoals(context, query);
+  if (section === 'fitness-exercises') return fitness.listExercises(context, query);
+  if (section === 'fitness-templates') return fitness.listTemplates(context, query);
+  if (section === 'fitness-sessions') return fitness.exportSessions(context, query);
   if (section === 'profile' && Object.keys(query).every((key) => key === 'tenantId')) {
     return { profile: await health.getProfile(context), targets: await journalService.getSettings(context) };
   }

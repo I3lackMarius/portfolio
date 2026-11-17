@@ -268,7 +268,7 @@ export const createJournalService = ({
     const overwritesHealthValue = metrics.events.some(({ field }) => {
       const current = field === 'mood' ? existing.mood : existing.wellbeing?.[field];
       const hasValue = field === 'mood' ? Boolean(current?.length) : current != null;
-      return existing.sharedMetricProvenance?.[field]?.source === 'health' && hasValue;
+      return ['health', 'workout'].includes(existing.sharedMetricProvenance?.[field]?.source) && hasValue;
     });
     if (overwritesHealthValue && body.confirmReplaceSharedMetrics !== true) {
       throw journalError(409, 'SHARED_METRIC_RECONCILIATION_REQUIRED');

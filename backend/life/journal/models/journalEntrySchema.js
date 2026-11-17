@@ -48,7 +48,7 @@ const storySchema = new Schema(
 
 const metricProvenanceSchema = new Schema(
   {
-    source: { type: String, enum: ['journal', 'health'], required: true },
+    source: { type: String, enum: ['journal', 'health', 'workout'], required: true },
     version: { type: Number, min: 1, required: true },
     at: { type: Date, required: true },
   },
@@ -63,7 +63,7 @@ const metricEventSchema = new Schema(
       required: true,
     },
     value: { type: Schema.Types.Mixed, default: null },
-    source: { type: String, enum: ['journal', 'health'], required: true },
+    source: { type: String, enum: ['journal', 'health', 'workout'], required: true },
     version: { type: Number, min: 1, required: true },
     at: { type: Date, required: true },
   },
