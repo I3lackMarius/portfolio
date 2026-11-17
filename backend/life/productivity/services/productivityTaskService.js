@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import mongoose from 'mongoose';
 import { assertJournalDate } from '../../journal/domain/journal.js';
 import {
   TASK_PRIORITIES,
@@ -11,29 +9,29 @@ import {
 } from '../domain/tasks.js';
 import ProductivityTask from '../models/productivityTask.js';
 import ProductivityOccurrence from '../models/productivityOccurrence.js';
+import ProductivityProject from '../models/productivityProject.js';
+import ProductivityMilestone from '../models/productivityMilestone.js';
 import { productivityError } from '../productivityErrors.js';
+import {
+  assertProductivityId as id,
+  assertProductivityVersion as version,
+  idempotencyKey,
+  requestHash,
+  scoped as scope,
+} from '../productivityUtils.js';
 
-const hash = (value) => createHash('sha256').update(value).digest('hex');
-const scope = ({ tenantId, userId }) => ({ tenantId, userId });
-const id = (value) => {
-  if (typeof value !== 'string' || !mongoose.isValidObjectId(value)) {
-    throw productivityError(400, 'PRODUCTIVITY_ID_INVALID');
-  }
-  return value;
-};
-const version = (value) => {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw productivityError(400, 'PRODUCTIVITY_VERSION_REQUIRED');
-  }
-  return value;
-};
 const toTask = (task) => {
   const data = task.toObject ? task.toObject() : { ...task };
   const taskId = String(data._id);
   for (const field of ['_id', 'tenantId', 'userId', 'creationKeyHash', 'requestHash', 'priorityOrder']) {
     delete data[field];
   }
-  return { id: taskId, ...data, parentTaskId: data.parentTaskId ? String(data.parentTaskId) : null };
+  return {
+    id: taskId, ...data,
+    parentTaskId: data.parentTaskId ? String(data.parentTaskId) : null,
+    projectId: data.projectId ? String(data.projectId) : null,
+    milestoneId: data.milestoneId ? String(data.milestoneId) : null,
+  };
 };
 const toOccurrence = (taskId, date, occurrence) => ({
   id: `${taskId}:${date}`,
@@ -47,27 +45,34 @@ const findTask = async (context, taskId) => {
   if (!task) throw productivityError(404, 'PRODUCTIVITY_TASK_NOT_FOUND');
   return task;
 };
-const idempotencyKey = (key) => {
-  if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
-    throw productivityError(400, 'IDEMPOTENCY_KEY_REQUIRED');
-  }
-  return hash(key);
-};
 const assertNotRecurringCompleted = (task) => {
   if (task.recurrence && task.status === 'completed') {
     throw productivityError(400, 'PRODUCTIVITY_COMPLETE_OCCURRENCE_INSTEAD');
+  }
+};
+const assertProjectLinks = async (context, task) => {
+  if (task.milestoneId && !task.projectId) throw productivityError(400, 'PRODUCTIVITY_INVALID_MILESTONE_LINK');
+  if (!task.projectId) return;
+  const project = await ProductivityProject.findOne({ ...scope(context), _id: id(String(task.projectId)) });
+  if (!project) throw productivityError(404, 'PRODUCTIVITY_PROJECT_NOT_FOUND');
+  if (project.status === 'archived') throw productivityError(409, 'PRODUCTIVITY_PROJECT_ARCHIVED');
+  if (task.milestoneId) {
+    const milestone = await ProductivityMilestone.findOne({
+      ...scope(context), _id: id(String(task.milestoneId)), projectId: project._id,
+    });
+    if (!milestone) throw productivityError(404, 'PRODUCTIVITY_MILESTONE_NOT_FOUND');
   }
 };
 
 const createTask = async (context, input, key) => {
   const changes = validateTaskChanges(input, { creating: true });
   const creationKeyHash = idempotencyKey(key);
-  const requestHash = hash(JSON.stringify(changes));
+  const fingerprint = requestHash(changes);
   const existing = await ProductivityTask.findOne({
     ...scope(context), creationKeyHash,
   }).select('+requestHash +creationKeyHash');
   if (existing) {
-    if (existing.requestHash !== requestHash) {
+    if (existing.requestHash !== fingerprint) {
       throw productivityError(409, 'IDEMPOTENCY_KEY_REUSED');
     }
     return toTask(existing);
@@ -80,13 +85,14 @@ const createTask = async (context, input, key) => {
   }
   assertTaskDates(changes);
   assertNotRecurringCompleted(changes);
+  await assertProjectLinks(context, changes);
   const now = new Date();
   const task = {
     ...scope(context),
     ...changes,
     priorityOrder: TASK_PRIORITIES.indexOf(changes.priority ?? 'none'),
     creationKeyHash,
-    requestHash,
+    requestHash: fingerprint,
     completedAt: changes.status === 'completed' ? now : null,
     events: [
       { type: 'created', at: now, to: changes.status ?? 'inbox' },
@@ -101,7 +107,7 @@ const createTask = async (context, input, key) => {
       ...scope(context), creationKeyHash,
     }).select('+requestHash +creationKeyHash');
     if (!duplicate) throw error;
-    if (duplicate.requestHash !== requestHash) {
+    if (duplicate.requestHash !== fingerprint) {
       throw productivityError(409, 'IDEMPOTENCY_KEY_REUSED');
     }
     return toTask(duplicate);
@@ -136,6 +142,7 @@ const updateTask = async (context, taskId, body) => {
   if ('priority' in changes) changes.priorityOrder = TASK_PRIORITIES.indexOf(changes.priority);
   assertTaskDates(merged);
   assertNotRecurringCompleted(merged);
+  if ('projectId' in changes || 'milestoneId' in changes) await assertProjectLinks(context, merged);
   const now = new Date();
   const update = { $set: changes, $inc: { version: 1 } };
   if (changes.status && changes.status !== current.status) {
@@ -184,13 +191,15 @@ const listTasks = async (context, query) => {
   const allowed = new Set([
     'tenantId', 'status', 'priority', 'tag', 'q', 'from', 'to',
     'dateField', 'datePresence', 'archived', 'sort', 'page', 'limit', 'parentTaskId',
-    'view', 'today', 'until',
+    'view', 'today', 'until', 'projectId', 'milestoneId',
   ]);
   if (Object.keys(query).some((key) => !allowed.has(key))) {
     throw productivityError(400, 'PRODUCTIVITY_VALIDATION_FAILED');
   }
   const filter = { ...scope(context), archived: false };
   if (query.parentTaskId) filter.parentTaskId = id(query.parentTaskId);
+  if (query.projectId) filter.projectId = id(query.projectId);
+  if (query.milestoneId) filter.milestoneId = id(query.milestoneId);
   if (query.view) {
     if (!['today', 'upcoming'].includes(query.view)) throw new TypeError('Invalid view.');
     const today = assertJournalDate(query.today);

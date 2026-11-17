@@ -4,6 +4,7 @@ import { api, getCsrfToken } from "../../services/api.js";
 import { Button, ModuleTheme, SelectField, TextField, WidgetCard } from "../components/index.js";
 import { useLife } from "../LifeProvider.jsx";
 import { DEFAULT_TIME_ZONE, getDateKey } from "../overview/data/dates.js";
+import { ProductivityProjects } from "./ProductivityProjects.jsx";
 import "./ProductivityPage.css";
 
 const words = {
@@ -29,7 +30,9 @@ const words = {
     active: "Recurrence active", immutable: "The recurrence schedule cannot be changed after creation.",
     occurrenceFrom: "Occurrences from", occurrenceTo: "Occurrences until", show: "Show occurrences",
     done: "Complete", reopen: "Reopen", occurrenceEmpty: "No occurrences in this period.",
-    page: "Page", limited: "Projects, goals, planning and insights are not yet available.",
+    page: "Page", limited: "Planning and insights are not yet available.",
+    projects: "Projects", goals: "Goals", project: "Project", milestone: "Milestone",
+    noProject: "No project", allProjects: "All projects", noMilestone: "No milestone", moreProjects: "Load more projects", moreMilestones: "Load more milestones",
     statuses: { inbox: "Inbox", todo: "To do", in_progress: "In progress", blocked: "Blocked", completed: "Completed", cancelled: "Cancelled" },
     priorities: { none: "None", low: "Low", medium: "Medium", high: "High", urgent: "Urgent" },
     frequencies: { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly", yearly: "Yearly" },
@@ -57,7 +60,9 @@ const words = {
     active: "Ricorrenza attiva", immutable: "La regola di ricorrenza non può essere modificata dopo la creazione.",
     occurrenceFrom: "Occorrenze dal", occurrenceTo: "Occorrenze al", show: "Mostra occorrenze",
     done: "Completa", reopen: "Riapri", occurrenceEmpty: "Nessuna occorrenza nel periodo.",
-    page: "Pagina", limited: "Progetti, obiettivi, pianificazione e statistiche non sono ancora disponibili.",
+    page: "Pagina", limited: "Pianificazione e statistiche non sono ancora disponibili.",
+    projects: "Progetti", goals: "Obiettivi", project: "Progetto", milestone: "Milestone",
+    noProject: "Nessun progetto", allProjects: "Tutti i progetti", noMilestone: "Nessuna milestone", moreProjects: "Carica altri progetti", moreMilestones: "Carica altre milestone",
     statuses: { inbox: "Inbox", todo: "Da fare", in_progress: "In corso", blocked: "Bloccata", completed: "Completata", cancelled: "Annullata" },
     priorities: { none: "Nessuna", low: "Bassa", medium: "Media", high: "Alta", urgent: "Urgente" },
     frequencies: { daily: "Giornaliera", weekly: "Settimanale", monthly: "Mensile", quarterly: "Trimestrale", yearly: "Annuale" },
@@ -77,6 +82,8 @@ const draftFor = (task) => ({
   notes: task.notes,
   status: task.status,
   priority: task.priority,
+  projectId: task.projectId || "",
+  milestoneId: task.milestoneId || "",
   plannedDate: task.plannedDate || "",
   dueDate: task.dueDate || "",
   dueTime: task.dueTime || "",
@@ -100,6 +107,13 @@ export const ProductivityPage = () => {
   const [search, setSearch] = useState("");
   const [priority, setPriority] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const [projectPage, setProjectPage] = useState(1);
+  const [projects, setProjects] = useState([]);
+  const [projectsMore, setProjectsMore] = useState(false);
+  const [milestones, setMilestones] = useState([]);
+  const [milestonePage, setMilestonePage] = useState(1);
+  const [milestonesMore, setMilestonesMore] = useState(false);
   const [tagFilter, setTagFilter] = useState("");
   const [dateField, setDateField] = useState("plannedDate");
   const [datePresence, setDatePresence] = useState("");
@@ -125,6 +139,7 @@ export const ProductivityPage = () => {
   const captureKeys = useRef({});
   const occurrenceController = useRef(null);
   const selectedTaskId = useRef(null);
+  const selectedId = selected?.id;
 
   useEffect(() => () => occurrenceController.current?.abort(), []);
 
@@ -134,6 +149,7 @@ export const ProductivityPage = () => {
     if (priority) result.priority = priority;
     if (tagFilter.trim()) result.tag = tagFilter.trim();
     if (statusFilter) result.status = statusFilter;
+    if (projectFilter) result.projectId = projectFilter;
     if (view === "inbox") result.status = "inbox";
     if (view === "completed") result.status = "completed";
     if (view === "archived") result.archived = "true";
@@ -144,9 +160,10 @@ export const ProductivityPage = () => {
     if (to) result.to = to;
     if (datePresence && !from && !to) result.datePresence = datePresence;
     return result;
-  }, [selectedTenantId, page, sort, search, priority, statusFilter, tagFilter, dateField, datePresence, from, to, view, today]);
+  }, [selectedTenantId, page, sort, search, priority, statusFilter, projectFilter, tagFilter, dateField, datePresence, from, to, view, today]);
 
   useEffect(() => {
+    if (view === "projects" || view === "goals") return undefined;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -159,7 +176,36 @@ export const ProductivityPage = () => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [params, reload]);
+  }, [params, reload, view]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get("/life/v1/productivity/projects", {
+      params: { tenantId: selectedTenantId, page: projectPage, limit: 100 }, signal: controller.signal,
+    }).then(({ data }) => {
+      setProjects((current) => projectPage === 1 ? data.items : [...current.filter((item) => !data.items.some((next) => next.id === item.id)), ...data.items]);
+      setProjectsMore(data.hasMore);
+    }).catch(() => { if (!controller.signal.aborted) setError("load"); });
+    return () => controller.abort();
+  }, [selectedTenantId, projectPage, view]);
+
+  useEffect(() => { setMilestonePage(1); }, [selectedId, draft?.projectId]);
+
+  useEffect(() => {
+    if (!selectedId || !draft?.projectId) {
+      setMilestones([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    api.get(`/life/v1/productivity/projects/${draft.projectId}/milestones`, {
+      params: { tenantId: selectedTenantId, page: milestonePage, limit: 100 }, signal: controller.signal,
+    }).then(({ data }) => {
+      setMilestones((current) => milestonePage === 1 ? data.items : [...current.filter((item) => !data.items.some((next) => next.id === item.id)), ...data.items]);
+      setMilestonesMore(data.hasMore);
+    })
+      .catch(() => { if (!controller.signal.aborted) setError("load"); });
+    return () => controller.abort();
+  }, [selectedId, draft?.projectId, selectedTenantId, milestonePage]);
 
   useEffect(() => {
     if (!selected || selected.parentTaskId) {
@@ -246,6 +292,8 @@ export const ProductivityPage = () => {
       estimatedMinutes: draft.estimatedMinutes === "" ? null : Number(draft.estimatedMinutes),
       tags: draft.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
       order: Number(draft.order),
+      ...(draft.projectId !== (selected.projectId || "") ? { projectId: draft.projectId || null } : {}),
+      ...(draft.milestoneId !== (selected.milestoneId || "") ? { milestoneId: draft.milestoneId || null } : {}),
     };
     if (selected.recurrence) {
       body.recurrence = { ...selected.recurrence, active: draft.recurrenceActive };
@@ -315,19 +363,21 @@ export const ProductivityPage = () => {
     <ModuleTheme className="life-page productivity-page" module="productivity">
       <header className="life-page-heading"><div><h1>{text.title}</h1><p>{text.intro}</p></div></header>
       <p className="life-notice">{text.limited}</p>
+      <nav aria-label={text.title} className="productivity-nav">
+        {["inbox", "today", "upcoming", "all", "completed", "archived", "projects", "goals"].map((item) => (
+          <Button aria-current={view === item ? "page" : undefined} key={item} onClick={() => { abortOccurrences(); selectedTaskId.current = null; setView(item); setPage(1); setProjectPage(1); setSelected(null); }} variant={view === item ? "primary" : "secondary"}>{text[item]}</Button>
+        ))}
+      </nav>
+      {view === "projects" || view === "goals" ? <ProductivityProjects key={view} mode={view} /> : <>
       <form className="productivity-capture" onSubmit={(event) => capture(event)}>
         <TextField label={text.quick} maxLength={200} onChange={(event) => setQuickTitle(event.target.value)} required value={quickTitle} />
         <Button disabled={busy} type="submit">{text.add}</Button>
       </form>
-      <nav aria-label={text.title} className="productivity-nav">
-        {["inbox", "today", "upcoming", "all", "completed", "archived"].map((item) => (
-          <Button aria-current={view === item ? "page" : undefined} key={item} onClick={() => { abortOccurrences(); selectedTaskId.current = null; setView(item); setPage(1); setSelected(null); }} variant={view === item ? "primary" : "secondary"}>{text[item]}</Button>
-        ))}
-      </nav>
       <div className="productivity-filters">
         <TextField label={text.search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} value={search} />
         <SelectField label={text.priority} onChange={(event) => { setPriority(event.target.value); setPage(1); }} options={[{ value: "", label: text.allPriorities }, ...toOptions(text.priorities)]} value={priority} />
         <SelectField disabled={view === "inbox" || view === "completed"} label={text.status} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} options={[{ value: "", label: text.anyStatus }, ...toOptions(text.statuses)]} value={statusFilter} />
+        <SelectField label={text.project} onChange={(event) => { setProjectFilter(event.target.value); setPage(1); }} options={[{ value: "", label: text.allProjects }, ...projects.map((item) => ({ value: item.id, label: item.name }))]} value={projectFilter} />
         <TextField label={text.tag} maxLength={50} onChange={(event) => { setTagFilter(event.target.value); setPage(1); }} value={tagFilter} />
         <SelectField label={text.dateField} onChange={(event) => { setDateField(event.target.value); setPage(1); }} options={[{ value: "plannedDate", label: text.planned }, { value: "dueDate", label: text.due }]} value={dateField} />
         <TextField label={text.from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} type="date" value={from} />
@@ -337,6 +387,7 @@ export const ProductivityPage = () => {
           { value: "manual", label: text.manual }, { value: "priority", label: text.priority },
           { value: "planned", label: text.planned }, { value: "due", label: text.due }, { value: "created", label: text.created },
         ]} value={sort} />
+        {projectsMore && <Button onClick={() => setProjectPage((value) => value + 1)} variant="secondary">{text.moreProjects}</Button>}
       </div>
       {error && <p className="life-inline-error" role="alert">{error === "conflict" ? text.conflict : text.failed}</p>}
       <div className="productivity-layout">
@@ -364,6 +415,17 @@ export const ProductivityPage = () => {
             <TextField label={text.description} maxLength={5000} onChange={(event) => updateDraft("description", event.target.value)} value={draft.description} />
             <SelectField label={text.status} onChange={(event) => updateDraft("status", event.target.value)} options={toOptions(text.statuses).filter((option) => !draft.recurrenceFrequency || option.value !== "completed")} value={draft.status} />
             <SelectField label={text.priority} onChange={(event) => updateDraft("priority", event.target.value)} options={toOptions(text.priorities)} value={draft.priority} />
+            <SelectField label={text.project} onChange={(event) => setDraft((current) => ({ ...current, projectId: event.target.value, milestoneId: "" }))} options={[
+              { value: "", label: text.noProject },
+              ...projects.map((item) => ({ value: item.id, label: item.name })),
+              ...(draft.projectId && !projects.some((item) => item.id === draft.projectId) ? [{ value: draft.projectId, label: text.archived }] : []),
+            ]} value={draft.projectId} />
+            {draft.projectId && <SelectField label={text.milestone} onChange={(event) => updateDraft("milestoneId", event.target.value)} options={[
+              { value: "", label: text.noMilestone },
+              ...milestones.map((item) => ({ value: item.id, label: item.name })),
+              ...(draft.milestoneId && !milestones.some((item) => item.id === draft.milestoneId) ? [{ value: draft.milestoneId, label: text.milestone }] : []),
+            ]} value={draft.milestoneId} />}
+            {draft.projectId && milestonesMore && <Button onClick={() => setMilestonePage((value) => value + 1)} variant="secondary">{text.moreMilestones}</Button>}
             <TextField label={text.planned} onChange={(event) => updateDraft("plannedDate", event.target.value)} type="date" value={draft.plannedDate} />
             <TextField label={text.due} onChange={(event) => updateDraft("dueDate", event.target.value)} type="date" value={draft.dueDate} />
             <TextField label={text.dueTime} onChange={(event) => updateDraft("dueTime", event.target.value)} type="time" value={draft.dueTime} />
@@ -398,6 +460,7 @@ export const ProductivityPage = () => {
           </div>}
         </WidgetCard>}
       </div>
+      </>}
     </ModuleTheme>
   );
 };

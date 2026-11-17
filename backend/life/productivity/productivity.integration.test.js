@@ -14,11 +14,20 @@ import { Tenant } from '../core/tenantRepository.js';
 import { tenantService } from '../core/tenantService.js';
 import ProductivityTask from './models/productivityTask.js';
 import ProductivityOccurrence from './models/productivityOccurrence.js';
+import ProductivityProject from './models/productivityProject.js';
+import ProductivityMilestone from './models/productivityMilestone.js';
+import ProductivityGoal from './models/productivityGoal.js';
 import vercelTasksHandler from '../../../api/life/v1/productivity/tasks.js';
 import vercelTaskHandler from '../../../api/life/v1/productivity/tasks/[taskId].js';
 import vercelArchiveHandler from '../../../api/life/v1/productivity/tasks/[taskId]/archive.js';
 import vercelOccurrencesHandler from '../../../api/life/v1/productivity/tasks/[taskId]/occurrences.js';
 import vercelOccurrenceHandler from '../../../api/life/v1/productivity/tasks/[taskId]/occurrences/[date].js';
+import vercelProjectsHandler from '../../../api/life/v1/productivity/projects.js';
+import vercelProjectHandler from '../../../api/life/v1/productivity/projects/[projectId].js';
+import vercelMilestonesHandler from '../../../api/life/v1/productivity/projects/[projectId]/milestones.js';
+import vercelMilestoneHandler from '../../../api/life/v1/productivity/milestones/[milestoneId].js';
+import vercelGoalsHandler from '../../../api/life/v1/productivity/goals.js';
+import vercelGoalHandler from '../../../api/life/v1/productivity/goals/[goalId].js';
 
 const origin = 'http://localhost:5173';
 let mongo;
@@ -82,6 +91,7 @@ before(async () => {
   await Promise.all([
     User.init(), Session.init(), Tenant.init(), Membership.init(), Entitlement.init(),
     ProductivityTask.init(), ProductivityOccurrence.init(),
+    ProductivityProject.init(), ProductivityMilestone.init(), ProductivityGoal.init(),
   ]);
   server = createServer(app);
   await new Promise((resolve, reject) => {
@@ -101,6 +111,7 @@ beforeEach(async () => {
   await Promise.all([
     User.deleteMany({}), Session.deleteMany({}), Tenant.deleteMany({}), Membership.deleteMany({}),
     Entitlement.deleteMany({}), ProductivityTask.deleteMany({}), ProductivityOccurrence.deleteMany({}),
+    ProductivityProject.deleteMany({}), ProductivityMilestone.deleteMany({}), ProductivityGoal.deleteMany({}),
   ]);
 });
 
@@ -113,6 +124,9 @@ after(async () => {
 
 test('explicit Vercel adapters load and dispatch authorized task requests', async () => {
   for (const handler of [vercelTasksHandler, vercelTaskHandler, vercelArchiveHandler, vercelOccurrencesHandler, vercelOccurrenceHandler]) {
+    assert.equal(typeof handler, 'function');
+  }
+  for (const handler of [vercelProjectsHandler, vercelProjectHandler, vercelMilestonesHandler, vercelMilestoneHandler, vercelGoalsHandler, vercelGoalHandler]) {
     assert.equal(typeof handler, 'function');
   }
   const owner = await createIdentity('p09-owner@example.test');
@@ -257,4 +271,148 @@ test('recurring occurrences are date-specific, stable and protect retries', asyn
   const after = await request(owner, tenant, `/tasks/${task.id}/occurrences?from=2024-02-01&to=2024-03-31`);
   assert.deepEqual((await after.json()).items.map((item) => item.completed), [true, false]);
   assert.equal(await ProductivityOccurrence.countDocuments(), 1);
+});
+
+test('project milestones and linked tasks retain explicit state and history through archive', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const tenant = await workspace([[owner, 'owner']]);
+  const projectKey = randomUUID();
+  const makeProject = () => request(owner, tenant, '/projects', {
+    method: 'POST', body: { name: 'Synthetic project', status: 'active' }, key: projectKey,
+  });
+  const project = await (await makeProject()).json();
+  assert.equal((await (await makeProject()).json()).id, project.id);
+  const changedKey = await request(owner, tenant, '/projects', {
+    method: 'POST', body: { name: 'Different project' }, key: projectKey,
+  });
+  assert.equal(changedKey.status, 409);
+  const milestoneResponse = await request(owner, tenant, `/projects/${project.id}/milestones`, {
+    method: 'POST', body: { name: 'Synthetic milestone', targetDate: '2025-03-30', order: 2 }, key: randomUUID(),
+  });
+  assert.equal(milestoneResponse.status, 200);
+  const milestone = await milestoneResponse.json();
+  const task = await create(owner, tenant, { title: 'Synthetic task', projectId: project.id, milestoneId: milestone.id, estimatedMinutes: 45 });
+  await create(owner, tenant, { title: 'Blocked task', projectId: project.id, status: 'blocked' });
+  const completed = await request(owner, tenant, `/tasks/${task.id}`, {
+    method: 'PATCH', body: { version: task.version, status: 'completed' },
+  });
+  assert.equal(completed.status, 200);
+  const details = await (await request(owner, tenant, `/projects/${project.id}`)).json();
+  assert.deepEqual(
+    [details.metrics.total, details.metrics.completed, details.metrics.open, details.metrics.blocked, details.metrics.progressPercent],
+    [2, 1, 1, 1, 50],
+  );
+  assert.equal(details.metrics.estimatedMinutes, 45);
+  assert.equal(details.metrics.unestimatedTasks, 1);
+  assert.equal(details.metrics.actualMinutes, null);
+  assert.equal(details.status, 'active');
+  const filtered = await (await request(owner, tenant, `/tasks?projectId=${project.id}&milestoneId=${milestone.id}`)).json();
+  assert.deepEqual(filtered.items.map((item) => item.id), [task.id]);
+  const ordered = await request(owner, tenant, `/milestones/${milestone.id}`, {
+    method: 'PATCH', body: { version: milestone.version, status: 'completed', order: 1 },
+  });
+  assert.equal((await ordered.json()).status, 'completed');
+  const archived = await request(owner, tenant, `/projects/${project.id}`, {
+    method: 'PATCH', body: { version: project.version, status: 'archived' },
+  });
+  assert.equal(archived.status, 200);
+  assert.equal((await request(owner, tenant, `/tasks/${task.id}`)).status, 200);
+  assert.equal((await (await request(owner, tenant, '/projects')).json()).items.length, 0);
+  assert.equal((await (await request(owner, tenant, '/projects?status=archived')).json()).items.length, 1);
+});
+
+test('binary, numeric and linked-milestone goals calculate only supported progress', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const tenant = await workspace([[owner, 'owner']]);
+  const post = (path, body) => request(owner, tenant, path, { method: 'POST', body, key: randomUUID() });
+  const project = await (await post('/projects', { name: 'Synthetic project' })).json();
+  const binary = await (await post('/goals', { title: 'Binary', measurement: 'binary' })).json();
+  assert.equal(binary.progress.percent, 0);
+  const achievedResponse = await request(owner, tenant, `/goals/${binary.id}`, {
+    method: 'PATCH', body: { version: binary.version, achieved: true },
+  });
+  const achieved = await achievedResponse.json();
+  assert.equal(achieved.progress.percent, 100);
+  assert.equal(achieved.status, 'planned');
+  assert.equal(achieved.events.at(-1).type, 'progress_updated');
+  const numeric = await (await post('/goals', {
+    title: 'Numeric', measurement: 'numeric', initialValue: 10, targetValue: 0, currentValue: 4, unit: 'hours',
+  })).json();
+  assert.equal(numeric.progress.percent, 60);
+  const overshot = await request(owner, tenant, `/goals/${numeric.id}`, {
+    method: 'PATCH', body: { version: numeric.version, currentValue: -1 },
+  });
+  assert.equal((await overshot.json()).progress.remaining, 0);
+  const milestonesGoal = await (await post('/goals', {
+    title: 'Milestones', measurement: 'milestones', projectId: project.id,
+  })).json();
+  assert.equal(milestonesGoal.progress.percent, null);
+  const first = await (await post(`/projects/${project.id}/milestones`, { name: 'First', goalId: milestonesGoal.id })).json();
+  await post(`/projects/${project.id}/milestones`, { name: 'Second', goalId: milestonesGoal.id });
+  await request(owner, tenant, `/milestones/${first.id}`, { method: 'PATCH', body: { version: first.version, status: 'completed' } });
+  const progress = await (await request(owner, tenant, `/goals/${milestonesGoal.id}`)).json();
+  assert.equal(progress.progress.percent, 50);
+  assert.equal(progress.progress.remaining, 1);
+  const incompatible = await post('/goals', { title: 'Bad', measurement: 'binary', currentValue: 5 });
+  assert.equal(incompatible.status, 400);
+});
+
+test('project and goal references enforce user and tenant isolation and version conflicts', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const member = await createIdentity('p09-member@example.test');
+  const tenant = await workspace([[owner, 'owner'], [member, 'member']]);
+  const other = await workspace([[owner, 'owner']]);
+  const projectResponse = await request(member, tenant, '/projects', {
+    method: 'POST', body: { name: 'Private project' }, key: randomUUID(),
+  });
+  const project = await projectResponse.json();
+  assert.equal((await request(owner, tenant, `/projects/${project.id}`)).status, 404);
+  assert.equal((await request(member, other, `/projects/${project.id}`)).status, 403);
+  assert.equal((await request(owner, tenant, '/tasks', {
+    method: 'POST', body: { title: 'Invalid link', projectId: project.id }, key: randomUUID(),
+  })).status, 404);
+  assert.equal((await request(owner, tenant, '/goals', {
+    method: 'POST', body: { title: 'Invalid link', measurement: 'binary', projectId: project.id }, key: randomUUID(),
+  })).status, 404);
+  const results = await Promise.all(['One', 'Two'].map((name) =>
+    request(member, tenant, `/projects/${project.id}`, {
+      method: 'PATCH', body: { version: project.version, name },
+    })));
+  assert.deepEqual(results.map((response) => response.status).sort(), [200, 409]);
+});
+
+test('goal and milestone writes enforce isolation, CSRF, optimistic concurrency and replay after archive', async () => {
+  const owner = await createIdentity('p09-owner@example.test');
+  const member = await createIdentity('p09-member@example.test');
+  const tenant = await workspace([[owner, 'owner'], [member, 'member']]);
+  const other = await workspace([[member, 'owner']]);
+  const post = (path, body, key = randomUUID()) => request(member, tenant, path, { method: 'POST', body, key });
+  const project = await (await post('/projects', { name: 'Private project' })).json();
+  const goalKey = randomUUID();
+  const goalBody = { title: 'Private goal', measurement: 'milestones', projectId: project.id };
+  const goal = await (await post('/goals', goalBody, goalKey)).json();
+  const milestoneKey = randomUUID();
+  const milestoneBody = { name: 'Private milestone', goalId: goal.id };
+  const milestone = await (await post(`/projects/${project.id}/milestones`, milestoneBody, milestoneKey)).json();
+  assert.equal((await request(owner, tenant, `/goals/${goal.id}`)).status, 404);
+  assert.equal((await request(member, other, `/goals/${goal.id}`)).status, 404);
+  assert.equal((await request(owner, tenant, `/projects/${project.id}/milestones`)).status, 404);
+  assert.equal((await request(member, tenant, `/milestones/${milestone.id}`, {
+    method: 'PATCH', body: { version: milestone.version, status: 'completed' }, csrf: false,
+  })).status, 403);
+  const updates = await Promise.all(['completed', 'cancelled'].map((status) =>
+    request(member, tenant, `/milestones/${milestone.id}`, {
+      method: 'PATCH', body: { version: milestone.version, status },
+    })));
+  assert.deepEqual(updates.map((response) => response.status).sort(), [200, 409]);
+  const goalUpdates = await Promise.all(['active', 'completed'].map((status) =>
+    request(member, tenant, `/goals/${goal.id}`, {
+      method: 'PATCH', body: { version: goal.version, status },
+    })));
+  assert.deepEqual(goalUpdates.map((response) => response.status).sort(), [200, 409]);
+  assert.equal((await request(member, tenant, `/projects/${project.id}`, {
+    method: 'PATCH', body: { version: project.version, status: 'archived' },
+  })).status, 200);
+  assert.equal((await (await post('/goals', goalBody, goalKey)).json()).id, goal.id);
+  assert.equal((await (await post(`/projects/${project.id}/milestones`, milestoneBody, milestoneKey)).json()).id, milestone.id);
 });

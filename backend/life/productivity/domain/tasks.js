@@ -12,7 +12,7 @@ export const RECURRENCE_FREQUENCIES = Object.freeze([
 
 const allowedTaskFields = new Set([
   'title', 'description', 'status', 'priority', 'plannedDate', 'dueDate',
-  'dueTime', 'timezone', 'estimatedMinutes', 'parentTaskId', 'tags', 'notes',
+  'dueTime', 'timezone', 'estimatedMinutes', 'parentTaskId', 'projectId', 'milestoneId', 'tags', 'notes',
   'order', 'recurrence',
 ]);
 
@@ -124,6 +124,14 @@ export const validateTaskChanges = (input, { creating = false } = {}) => {
     result.order = input.order;
   }
   if ('parentTaskId' in input) result.parentTaskId = input.parentTaskId || null;
+  for (const field of ['projectId', 'milestoneId']) {
+    if (field in input) {
+      if (input[field] !== null && input[field] !== '' && typeof input[field] !== 'string') {
+        throw new TypeError('Invalid reference.');
+      }
+      result[field] = input[field] || null;
+    }
+  }
   if ('recurrence' in input) result.recurrence = validateRecurrence(input.recurrence);
   return result;
 };

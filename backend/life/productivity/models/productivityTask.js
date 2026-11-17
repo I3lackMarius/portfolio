@@ -31,6 +31,8 @@ const schema = new mongoose.Schema({
   timezone: { type: String, default: null },
   completedAt: { type: Date, default: null },
   estimatedMinutes: { type: Number, default: null },
+  projectId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  milestoneId: { type: mongoose.Schema.Types.ObjectId, default: null },
   parentTaskId: { type: mongoose.Schema.Types.ObjectId, default: null },
   tags: { type: [String], default: [] },
   notes: { type: String, default: '' },
@@ -46,5 +48,6 @@ const schema = new mongoose.Schema({
 schema.index({ tenantId: 1, userId: 1, creationKeyHash: 1 }, { unique: true });
 schema.index({ tenantId: 1, userId: 1, archived: 1, status: 1, plannedDate: 1 });
 schema.index({ tenantId: 1, userId: 1, parentTaskId: 1 });
+schema.index({ tenantId: 1, userId: 1, projectId: 1, archived: 1 });
 
 export default mongoose.model('ProductivityTask', schema);
