@@ -4,10 +4,26 @@ import {
   getDailyQuote,
   getFinanceOverviewData,
   getGoalProgress,
+  getHealthOverviewData,
   getJournalOverviewData,
   getProductivityOverviewData,
   getRuntimeOverviewData,
 } from "./widgetData.js";
+
+test("Health Overview validates and restricts its widget projections", () => {
+  const values = { waterLiters: 2, sleepHours: 8, steps: null, workoutMinutes: 60 };
+  const summary = {
+    date: "2025-03-08", timezone: "Europe/Rome",
+    shared: { wellbeing: { ...values, notes: "private" }, targets: values },
+    workout: { from: "2025-03-03", completedSessions: 1, recent: [{ date: "2025-03-08", durationMinutes: 60, notes: "private" }] },
+    nutrition: { mealCount: 1, calories: { value: 300, complete: true }, protein: { value: null, complete: false },
+      targets: { calories: null, protein: null }, notes: "private" },
+  };
+  const data = getHealthOverviewData(summary);
+  assert.equal(data["nutrition-summary"].calories.value, 300);
+  assert.equal(JSON.stringify(data).includes("private"), false);
+  assert.throws(() => getHealthOverviewData({ ...summary, nutrition: { ...summary.nutrition, mealCount: -1 } }), TypeError);
+});
 
 test("daily quote selection is deterministic for each date", () => {
   assert.deepEqual(getDailyQuote("2026-11-15"), getDailyQuote("2026-11-15"));

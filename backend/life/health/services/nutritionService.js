@@ -191,10 +191,11 @@ export const nutritionService = {
     if (meals.length > 5000) throw new TypeError('Too many meals for this period.');
     const groups = new Map();
     for (const meal of meals) {
-      if (!groups.has(meal.date)) groups.set(meal.date, []);
-      groups.get(meal.date).push(...meal.items);
+      if (!groups.has(meal.date)) groups.set(meal.date, { items: [], mealCount: 0 });
+      groups.get(meal.date).items.push(...meal.items);
+      groups.get(meal.date).mealCount += 1;
     }
-    return { from, to, days: [...groups].map(([date, items]) => ({ date, totals: totals(items) })) };
+    return { from, to, days: [...groups].map(([date, group]) => ({ date, mealCount: group.mealCount, totals: totals(group.items) })) };
   },
   async getTargets(context) {
     const item = await HealthNutritionTargets.findOne(healthScope(context));

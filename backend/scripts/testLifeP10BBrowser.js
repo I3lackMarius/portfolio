@@ -139,6 +139,17 @@ try {
   assert.equal((await corrected).status(), 200);
   assert.equal((await (await context.request.get(`${api}/life/v1/health/metrics/${initial.date}?tenantId=${shared.id}`)).json()).wellbeing.workoutMinutes, 45);
   await screenshot("sessions");
+  await session.getByRole("button", { name: /add cardio|aggiungi cardio/i }).click();
+  await session.getByLabel(/cardio activity|attività cardio/i).fill("Synthetic run");
+  await session.getByLabel(/duration \(seconds\)|durata \(secondi\)/i).last().fill("1800");
+  await session.getByLabel(/distance \(meters\)|distanza \(metri\)/i).last().fill("5000");
+  const cardioSaved = saveResponse("PATCH", "/fitness/sessions/");
+  await session.getByRole("button", { name: /save session|salva sessione/i }).click();
+  const cardioResult = await cardioSaved;
+  assert.equal(cardioResult.status(), 200);
+  assert.equal((await cardioResult.json()).exercises[0].cardioMetrics.speedKph, 10);
+  await session.getByText(/10.*360/).waitFor();
+  await screenshot("cardio");
   await show(/^(progress|progressi)$/i);
   await page.getByText(/200/).first().waitFor();
   await screenshot("progress");

@@ -10,6 +10,7 @@ import HealthProfile from './models/healthProfile.js';
 import { HealthExercise, HealthWorkoutSession, HealthWorkoutTemplate } from './models/fitnessModels.js';
 import { HealthFood, HealthMeal, HealthNutritionTargets, HealthRecipe } from './models/nutritionModels.js';
 import { healthFoundationService as service } from './services/healthFoundationService.js';
+import { summarizeSets } from './domain/fitness.js';
 import app from '../../app.js';
 import User from '../../models/User.js';
 import Session from '../../models/Session.js';
@@ -33,6 +34,8 @@ import vercelFitnessSessions from '../../../api/life/v1/health/fitness/sessions.
 import vercelFitnessSession from '../../../api/life/v1/health/fitness/sessions/[id].js';
 import vercelFitnessReconcile from '../../../api/life/v1/health/fitness/reconcile/[date].js';
 import vercelNutritionDaily from '../../../api/life/v1/health/nutrition/daily/[date].js';
+import vercelHealthOverview from '../../../api/life/v1/health/overview.js';
+import vercelHealthAnalytics from '../../../api/life/v1/health/analytics.js';
 
 let mongo;
 let server;
@@ -124,7 +127,7 @@ const request = (identity, tenant, module, path, { method = 'GET', body, key, cs
 test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal metrics', async () => {
   for (const handler of [
     vercelProfile, vercelMeasurements, vercelMeasurement, vercelSummary,
-    vercelGoals, vercelGoal, vercelMetrics, vercelTargets, vercelExport, vercelFitnessSessions, vercelFitnessSession, vercelFitnessReconcile, vercelNutritionDaily,
+    vercelGoals, vercelGoal, vercelMetrics, vercelTargets, vercelExport, vercelFitnessSessions, vercelFitnessSession, vercelFitnessReconcile, vercelNutritionDaily, vercelHealthOverview, vercelHealthAnalytics,
   ]) assert.equal(typeof handler, 'function');
   const member = await createIdentity('p10-member@example.test');
   const ownerIdentity = await createIdentity('p10-owner@example.test');
@@ -143,7 +146,7 @@ test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal 
   await entitlementRepository.create({ tenantId: healthOnly._id, moduleKey: 'health' });
 
   const journal = await request(member, tenant, 'journal', '/entries/2025-03-08', {
-    method: 'PUT', body: { version: 0, wellbeing: { waterLiters: 2, workoutMinutes: 60 }, reflections: { gratitude: 'Synthetic private reflection' } },
+    method: 'PUT', body: { version: 0, wellbeing: { waterLiters: 2, sleepHours: 8, steps: 9000, workoutMinutes: 60 }, reflections: { gratitude: 'Synthetic private reflection' } },
   });
   assert.equal(journal.status, 200);
   const read = await request(member, tenant, 'health', '/metrics/2025-03-08');
@@ -165,7 +168,7 @@ test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal 
   const after = await (await request(member, tenant, 'journal', '/entries/2025-03-08')).json();
   assert.equal(after.wellbeing.waterLiters, 3);
   assert.equal(after.reflections.gratitude, 'Synthetic private reflection');
-  const foodBody = { name: 'Synthetic food', referenceQuantity: 100, unit: 'g', nutrients: { calories: 200 } };
+  const foodBody = { name: 'Synthetic food', referenceQuantity: 100, unit: 'g', nutrients: { calories: 200, protein: 10, carbohydrates: 20, fat: 8 } };
   assert.equal((await request(member, tenant, 'health', '/nutrition/foods', {
     method: 'POST', body: foodBody, key: 'http-nutrition-food', csrf: false,
   })).status, 403);
@@ -184,8 +187,56 @@ test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal 
     headers: { Origin: 'http://localhost:5173', Cookie: member.cookie },
   });
   assert.equal(vercelNutrition.status, 200);
-  assert.equal((await vercelNutrition.json()).totals.calories.value, 300);
+  const nutritionBody = await vercelNutrition.json();
+  assert.equal(nutritionBody.totals.calories.value, 300);
+  assert.equal(nutritionBody.totals.protein.value, 15);
+  assert.equal(nutritionBody.totals.carbohydrates.value, 30);
+  assert.equal(nutritionBody.totals.fat.value, 12);
   assert.equal((await (await request(member, tenant, 'health', '/metrics/2025-03-08')).json()).wellbeing.waterLiters, 3);
+  const overviewResponse = await fetch(`${vercelBaseUrl}/api/life/v1/health/overview?tenantId=${tenant._id}&asOf=2025-03-08`, {
+    headers: { Origin: 'http://localhost:5173', Cookie: member.cookie },
+  });
+  assert.equal(overviewResponse.status, 200);
+  const overviewBody = await overviewResponse.json();
+  assert.equal(overviewBody.nutrition.calories.value, 300);
+  assert.equal(overviewBody.shared.wellbeing.waterLiters, 3);
+  assert.equal(JSON.stringify(overviewBody).includes('Synthetic private reflection'), false);
+  assert.equal((await request(member, withoutHealth, 'health', '/overview')).status, 403);
+  const sets = [[10, 40], [8, 50], [6, 60]].map(([reps, weight]) =>
+    ({ kind: 'work', completed: true, reps, weight, unit: 'kg' }));
+  const strength = await request(member, tenant, 'health', '/fitness/sessions', {
+    method: 'POST', key: 'http-strength-numeric',
+    body: { date: '2025-03-08', timezone: 'Europe/Rome', type: 'strength', status: 'completed',
+      durationMinutes: 60, exercises: [{ exerciseId: 'system:squat', sets }] },
+  });
+  assert.equal(strength.status, 200);
+  const strengthBody = await strength.json();
+  assert.deepEqual(sets.map((set) => summarizeSets([set]).volumeKg), [400, 400, 360]);
+  assert.equal(strengthBody.exercises[0].summary.volumeKg, 1160);
+  assert.equal(strengthBody.exercises[0].summary.reps, 24);
+  const analyticsPath = '/analytics?from=2025-03-08&to=2025-03-08';
+  const analyticsResponse = await request(member, tenant, 'health', analyticsPath);
+  assert.equal(analyticsResponse.status, 200);
+  assert.equal(analyticsResponse.headers.get('cache-control'), 'no-store');
+  const analyticsBody = await analyticsResponse.json();
+  assert.equal(analyticsBody.nutrition.averages.calories.value, 300);
+  assert.equal(analyticsBody.workouts.exercises[0].volumeKg, 1160);
+  assert.equal(analyticsBody.workouts.totalMinutes, 60);
+  assert.equal(analyticsBody.shared.workoutMinutes.value, 60);
+  assert.equal(analyticsBody.shared.sleepHours.value, 8);
+  assert.equal(analyticsBody.shared.steps.value, 9000);
+  assert.equal(JSON.stringify(analyticsBody).includes('Synthetic private reflection'), false);
+  const ownerAnalytics = await (await request(ownerIdentity, tenant, 'health', analyticsPath)).json();
+  assert.equal(ownerAnalytics.nutrition.mealCount, 0);
+  assert.equal(ownerAnalytics.shared.waterLiters.value, null);
+  assert.equal((await request(member, withoutHealth, 'health', analyticsPath)).status, 403);
+  assert.equal((await request(member, healthOnly, 'health', analyticsPath)).status, 200);
+  const vercelAnalytics = await fetch(`${vercelBaseUrl}/api/life/v1/health/analytics?tenantId=${tenant._id}&from=2025-03-08&to=2025-03-08`, {
+    headers: { Origin: 'http://localhost:5173', Cookie: member.cookie },
+  });
+  assert.equal(vercelAnalytics.status, 200);
+  assert.equal((await vercelAnalytics.json()).nutrition.averages.calories.value, 300);
+  assert.equal((await request(member, tenant, 'health', '/analytics?from=2025-03-09&to=2025-03-08')).status, 400);
   const targets = await request(member, tenant, 'health', '/targets', {
     method: 'PATCH', body: { version: 0, targets: { waterLiters: 2.5 } },
   });

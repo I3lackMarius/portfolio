@@ -8,6 +8,7 @@ import { fitnessService as fitness } from '../services/fitnessService.js';
 import { reconcileWorkoutDay } from '../services/workoutReconciliation.js';
 import { sharedMetricsService as metrics } from '../services/sharedMetricsService.js';
 import { nutritionService as nutrition } from '../services/nutritionService.js';
+import { healthAnalyticsService as analytics } from '../services/healthAnalyticsService.js';
 
 const router = express.Router();
 const handle = (action) => async (req, res, next) => {
@@ -90,6 +91,8 @@ router.get('/nutrition/daily/:date', handle((req, context) => nutrition.daily(co
 router.get('/nutrition/statistics', handle((req, context) => nutrition.statistics(context, req.query)));
 router.get('/nutrition/targets', handle((_req, context) => nutrition.getTargets(context)));
 router.patch('/nutrition/targets', handle((req, context) => nutrition.updateTargets(context, req.body)));
+router.get('/analytics', handle((req, context) => analytics.summarize(context, req.query)));
+router.get('/overview', handle((req, context) => analytics.overview(context, req.query)));
 router.get('/export', handle(async (req, context) => {
   const { section, ...query } = req.query;
   if (section === 'metrics') return metrics.listForExport(context, req.query);

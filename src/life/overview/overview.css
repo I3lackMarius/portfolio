@@ -682,8 +682,9 @@
       "habits wallet calendar"
       "goals transactions calendar"
       "goals transactions activity"
-      "today projects projects";
-    grid-template-rows: repeat(4, minmax(210px, auto));
+      "today projects projects"
+      "health workouts nutrition";
+    grid-template-rows: repeat(5, minmax(210px, auto));
   }
 
   .life-overview-grid--full .life-overview-grid__item--daily-habits {
@@ -716,6 +717,18 @@
 
   .life-overview-grid--full .life-overview-grid__item--projects-progress {
     grid-area: projects;
+  }
+
+  .life-overview-grid--full .life-overview-grid__item--health-today {
+    grid-area: health;
+  }
+
+  .life-overview-grid--full .life-overview-grid__item--workout-progress {
+    grid-area: workouts;
+  }
+
+  .life-overview-grid--full .life-overview-grid__item--nutrition-summary {
+    grid-area: nutrition;
   }
 
   .life-overview-grid--full .life-overview-grid__item--daily-quote {

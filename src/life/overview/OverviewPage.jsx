@@ -4,6 +4,7 @@ import { DEFAULT_TIME_ZONE, getDateKey } from "./data/dates.js";
 import {
   getFinanceOverviewData,
   getJournalOverviewData,
+  getHealthOverviewData,
   getProductivityOverviewData,
   getRuntimeOverviewData,
 } from "./data/widgetData.js";
@@ -27,6 +28,9 @@ export const OverviewPage = () => {
   const productivityAvailable = context?.modules?.some(
     (module) => module.key === "productivity" && module.available === true,
   );
+  const healthAvailable = context?.modules?.some(
+    (module) => module.key === "health" && module.available === true,
+  );
   const [financeData, setFinanceData] = useState(null);
   const [journalContext, setJournalContext] = useState({
     tenantId: "",
@@ -36,6 +40,11 @@ export const OverviewPage = () => {
   const [productivityContext, setProductivityContext] = useState({
     tenantId: "", timezone: DEFAULT_TIME_ZONE, date: "", widgets: null,
   });
+  const [healthContext, setHealthContext] = useState({
+    tenantId: "", timezone: DEFAULT_TIME_ZONE, date: "", widgets: null,
+  });
+  const healthTimezone = healthContext.tenantId === selectedTenantId ? healthContext.timezone : DEFAULT_TIME_ZONE;
+  const healthDate = getDateKey(now, healthTimezone);
   const productivityTimezone = productivityContext.tenantId === selectedTenantId
     ? productivityContext.timezone : DEFAULT_TIME_ZONE;
   const productivityDate = getDateKey(now, productivityTimezone);
@@ -44,6 +53,33 @@ export const OverviewPage = () => {
       ? journalContext.timezone
       : DEFAULT_TIME_ZONE;
   const journalDateKey = getDateKey(now, journalTimezone);
+
+  useEffect(() => {
+    if (!selectedTenantId || !healthAvailable) {
+      setHealthContext({ tenantId: "", timezone: DEFAULT_TIME_ZONE, date: "", widgets: null });
+      return undefined;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setHealthContext((current) => ({
+      tenantId: selectedTenantId,
+      timezone: current.tenantId === selectedTenantId ? current.timezone : DEFAULT_TIME_ZONE,
+      date: "", widgets: null,
+    }));
+    api.get("/life/v1/health/overview", {
+      params: { tenantId: selectedTenantId }, signal: controller.signal,
+    }).then(({ data }) => {
+      const widgets = getHealthOverviewData(data);
+      if (active) setHealthContext({ tenantId: selectedTenantId, timezone: data.timezone, date: data.date, widgets });
+    }).catch(() => {
+      if (active) setHealthContext((current) => ({
+        ...current, tenantId: selectedTenantId, date: healthDate,
+        widgets: Object.fromEntries(["health-today", "workout-progress", "nutrition-summary"].map((id) =>
+          [id, { status: "error", message: "Health data could not be loaded." }])),
+      }));
+    });
+    return () => { active = false; controller.abort(); };
+  }, [healthAvailable, healthDate, selectedTenantId]);
 
   useEffect(() => {
     if (!selectedTenantId || !productivityAvailable) {
@@ -216,6 +252,13 @@ export const OverviewPage = () => {
       data["today-tasks"] = widgets?.["today-tasks"] ?? { status: "loading" };
       data["projects-progress"] = widgets?.["projects-progress"] ?? { status: "loading" };
     }
+    if (healthAvailable) {
+      const widgets = healthContext.tenantId === selectedTenantId && healthContext.date === healthDate
+        ? healthContext.widgets : null;
+      for (const id of ["health-today", "workout-progress", "nutrition-summary"]) {
+        data[id] = widgets?.[id] ?? { status: "loading" };
+      }
+    }
     return data;
   }, [
     dateKey,
@@ -227,6 +270,9 @@ export const OverviewPage = () => {
     productivityAvailable,
     productivityContext,
     productivityDate,
+    healthAvailable,
+    healthContext,
+    healthDate,
     selectedTenantId,
   ]);
 

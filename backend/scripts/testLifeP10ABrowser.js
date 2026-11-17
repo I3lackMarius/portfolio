@@ -101,6 +101,12 @@ const run = async () => {
   assert.equal((await measurementSaved).status(), 200);
   await page.locator(".health-page").waitFor();
   await page.getByText(/Weight \(kg\): 80|Peso \(kg\): 80/).waitFor();
+  await measurement.getByLabel(/^(weight|peso) \(kg\)$/i).fill("79");
+  await measurement.getByLabel(/^(height|altezza) \(cm\)$/i).fill("180");
+  const secondMeasurement = page.waitForResponse((result) => result.request().method() === "POST" && result.url().includes("/health/measurements"));
+  await measurement.getByRole("button", { name: /^(save|salva)$/i }).click();
+  assert.equal((await secondMeasurement).status(), 200);
+  await page.getByText(/Weight \(kg\): 79|Peso \(kg\): 79/).waitFor();
   await screenshot("body");
 
   await show(/^(goals|obiettivi)$/i);

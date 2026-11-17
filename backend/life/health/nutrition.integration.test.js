@@ -30,7 +30,14 @@ test('nutrition snapshots survive catalog changes and explicit corrections are a
   const meal = await nutrition.createMeal(context, mealBody, 'nutrition-meal-one');
   assert.equal(meal.totals.calories.value, 300);
   assert.equal(meal.totals.protein.value, 15);
+  assert.equal(meal.totals.carbohydrates.value, 30);
+  assert.equal(meal.totals.fat.value, 12);
   assert.equal(meal.totals.fiber.value, null);
+  assert.equal((await nutrition.listMeals(otherUser, { from: mealBody.date, to: mealBody.date })).items.length, 0);
+  assert.equal((await nutrition.listMeals(otherTenant, { from: mealBody.date, to: mealBody.date })).items.length, 0);
+  await assert.rejects(nutrition.updateMeal(otherUser, meal.id, { version: 1, notes: 'not mine' }), { statusCode: 404 });
+  await assert.rejects(nutrition.deleteMeal(otherUser, meal.id, { version: 1, confirm: 'delete-meal' }), { statusCode: 404 });
+  await assert.rejects(nutrition.updateMeal(otherTenant, meal.id, { version: 1, notes: 'not mine' }), { statusCode: 404 });
   assert.equal((await nutrition.createMeal(context, mealBody, 'nutrition-meal-one')).id, meal.id);
   await nutrition.updateFood(context, food.id, { version: 1, nutrients: { calories: 400 } });
   const changed = await nutrition.updateMeal(context, meal.id, {

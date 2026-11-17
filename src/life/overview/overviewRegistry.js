@@ -6,6 +6,7 @@ import { FinanceBalanceWidget } from "./widgets/FinanceBalanceWidget.jsx";
 import { LatestTransactionsWidget } from "./widgets/LatestTransactionsWidget.jsx";
 import { WeeklyCalendarWidget } from "./widgets/WeeklyCalendarWidget.jsx";
 import { ProjectsProgressWidget, TodayTasksWidget } from "./widgets/ProductivityWidgets.jsx";
+import { HealthTodayWidget, NutritionSummaryWidget, WorkoutProgressWidget } from "./widgets/HealthWidgets.jsx";
 import {
   filterAuthorizedGoalMetrics,
   isOverviewModuleEntitled,
@@ -94,6 +95,18 @@ export const overviewWidgetRegistry = Object.freeze([
     dataAvailability: "live",
     destination: "/private/modules/productivity",
     component: ProjectsProgressWidget,
+  },
+  {
+    id: "health-today", title: "Health today", module: "health", requiredModules: [],
+    gridArea: "health", dataAvailability: "live", destination: "/private/modules/health", component: HealthTodayWidget,
+  },
+  {
+    id: "workout-progress", title: "Workout progress", module: "health", requiredModules: [],
+    gridArea: "workouts", dataAvailability: "live", destination: "/private/modules/health", component: WorkoutProgressWidget,
+  },
+  {
+    id: "nutrition-summary", title: "Nutrition summary", module: "health", requiredModules: [],
+    gridArea: "nutrition", dataAvailability: "live", destination: "/private/modules/health", component: NutritionSummaryWidget,
   },
   {
     id: "daily-quote",

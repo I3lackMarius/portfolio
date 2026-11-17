@@ -55,11 +55,51 @@ export const getRuntimeOverviewData = (dateKey) => ({
     status: "unavailable",
     message: "No live Productivity projects are available yet.",
   },
+  "health-today": { status: "unavailable", message: "Health data is not available." },
+  "workout-progress": { status: "unavailable", message: "Workout data is not available." },
+  "nutrition-summary": { status: "unavailable", message: "Nutrition data is not available." },
   "daily-quote": {
     status: "ready",
     ...getDailyQuote(dateKey),
   },
 });
+
+export const getHealthOverviewData = (summary) => {
+  const optionalNumber = (value) => value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
+  const fields = ["waterLiters", "sleepHours", "steps", "workoutMinutes"];
+  if (!summary || typeof summary.date !== "string" || typeof summary.timezone !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(summary.date) || !isValidTimeZone(summary.timezone) ||
+      !summary.shared?.wellbeing || !summary.shared.targets ||
+      !fields.every((field) => optionalNumber(summary.shared.wellbeing[field]) && optionalNumber(summary.shared.targets[field])) ||
+      !summary.workout || typeof summary.workout.from !== "string" ||
+      !Array.isArray(summary.workout.recent) || !summary.workout.recent.every((item) =>
+        typeof item.date === "string" && optionalNumber(item.durationMinutes)) ||
+      !Number.isSafeInteger(summary.workout.completedSessions) || summary.workout.completedSessions < 0 ||
+      !summary.nutrition || !Number.isSafeInteger(summary.nutrition.mealCount) || summary.nutrition.mealCount < 0 ||
+      !summary.nutrition.targets || !["calories", "protein"].every((field) =>
+        summary.nutrition[field] && optionalNumber(summary.nutrition[field].value) &&
+        typeof summary.nutrition[field].complete === "boolean" && optionalNumber(summary.nutrition.targets[field]))) {
+    throw new TypeError("Health Overview response is invalid");
+  }
+  return {
+    "health-today": {
+      status: "ready",
+      wellbeing: Object.fromEntries(fields.map((field) => [field, summary.shared.wellbeing[field]])),
+      targets: Object.fromEntries(fields.map((field) => [field, summary.shared.targets[field]])),
+    },
+    "workout-progress": {
+      status: "ready", date: summary.date, from: summary.workout.from,
+      completedSessions: summary.workout.completedSessions,
+      recent: summary.workout.recent.map(({ date, durationMinutes }) => ({ date, durationMinutes })),
+    },
+    "nutrition-summary": {
+      status: "ready", mealCount: summary.nutrition.mealCount,
+      calories: { value: summary.nutrition.calories.value, complete: summary.nutrition.calories.complete },
+      protein: { value: summary.nutrition.protein.value, complete: summary.nutrition.protein.complete },
+      targets: { calories: summary.nutrition.targets.calories, protein: summary.nutrition.targets.protein },
+    },
+  };
+};
 
 export const getProductivityOverviewData = (summary) => {
   if (!summary || typeof summary.today !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(summary.today) ||

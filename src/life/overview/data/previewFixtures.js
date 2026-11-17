@@ -220,6 +220,14 @@ const readyFixture = (id, today, week) => {
         id: "preview-project", name: "Example project", status: "active", progressPercent: 50,
         milestones: [{ id: "preview-milestone", name: "Example milestone", status: "planned" }],
       }] };
+    case "health-today":
+      return { status: "ready", wellbeing: { waterLiters: 2, sleepHours: 8, steps: 8000, workoutMinutes: 45 },
+        targets: { waterLiters: 2, sleepHours: 8, steps: 8000, workoutMinutes: 30 } };
+    case "workout-progress":
+      return { status: "ready", date: today, from: week[0].dateKey, completedSessions: 1, recent: [{ date: today, durationMinutes: 45 }] };
+    case "nutrition-summary":
+      return { status: "ready", mealCount: 1, calories: { value: 300, complete: true }, protein: { value: 15, complete: true },
+        targets: { calories: null, protein: null } };
     case "daily-quote":
       return { status: "ready", ...getDailyQuote(today) };
     default:

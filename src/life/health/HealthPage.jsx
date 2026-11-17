@@ -8,12 +8,13 @@ import { DEFAULT_TIME_ZONE, getDateKey } from "../overview/data/dates.js";
 import { canonicalMeasurement, displayMeasurement, measurementLabel, measurementUnit } from "./units.js";
 import { FitnessPage } from "./FitnessPage.jsx";
 import { NutritionPage } from "./NutritionPage.jsx";
+import { HealthAnalytics } from "./HealthAnalytics.jsx";
 import "./HealthPage.css";
 
 const words = {
   en: {
     title: "Health", intro: "Your personal measurements and daily wellbeing in this workspace.",
-    overview: "Overview", body: "Body", goals: "Goals", fitness: "Fitness", nutrition: "Nutrition", lifestyle: "Lifestyle", settings: "Settings",
+    overview: "Overview", body: "Body", goals: "Goals", fitness: "Fitness", nutrition: "Nutrition", analytics: "Analytics", lifestyle: "Lifestyle", settings: "Settings",
     loading: "Loading Health…", error: "Health data could not be loaded or saved. Please try again.",
     conflict: "This record changed in another session. Reload it before saving.",
     saved: "Saved.", reload: "Reload", latest: "Latest weight", previous: "Change from previous",
@@ -45,7 +46,7 @@ const words = {
   },
   it: {
     title: "Salute", intro: "Le tue misurazioni personali e il benessere quotidiano in questo spazio.",
-    overview: "Panoramica", body: "Corpo", goals: "Obiettivi", fitness: "Allenamenti", nutrition: "Alimentazione", lifestyle: "Stile di vita", settings: "Impostazioni",
+    overview: "Panoramica", body: "Corpo", goals: "Obiettivi", fitness: "Allenamenti", nutrition: "Alimentazione", analytics: "Analisi", lifestyle: "Stile di vita", settings: "Impostazioni",
     loading: "Caricamento Salute…", error: "Impossibile caricare o salvare i dati. Riprova.",
     conflict: "Questo elemento è cambiato in un'altra sessione. Ricaricalo prima di salvare.",
     saved: "Salvato.", reload: "Ricarica", latest: "Ultimo peso", previous: "Variazione precedente",
@@ -381,7 +382,7 @@ export const HealthPage = () => {
     <section className="life-page health-page">
       <header className="life-page-heading"><div><h1>{text.title}</h1><p>{text.intro}</p></div></header>
       <nav className="health-tabs" aria-label={text.title}>
-        {["overview", "body", "goals", "fitness", "nutrition", "lifestyle", "settings"].map((item) =>
+        {["overview", "body", "goals", "fitness", "nutrition", "analytics", "lifestyle", "settings"].map((item) =>
           <Button key={item} variant={view === item ? "primary" : "secondary"} onClick={() => { if (view === "fitness" && item !== "fitness") setReload((value) => value + 1); setView(item); }}>{text[item]}</Button>)}
       </nav>
       {error && <p className="life-notice" role="alert">{error === "conflict" ? text.conflict : text.error} <Button variant="ghost" onClick={() => setReload((value) => value + 1)}>{text.reload}</Button></p>}
@@ -396,6 +397,7 @@ export const HealthPage = () => {
           <p>{text.previous}: {display(data.summary.metrics[chartField].changeFromPrevious, chartField)} · {text.periodChange}: {display(data.summary.metrics[chartField].changeInPeriod, chartField)}</p>
           <BodyChart items={data.measurements.items} text={text} units={units} field={chartField} />
         </WidgetCard>
+        <HealthAnalytics key={selectedTenantId} tenantId={selectedTenantId} timezone={data.profile.timezone} units={data.profile.units} />
       </>}
       {view === "body" && <>
         <WidgetCard module="health" title={editing ? text.edit : text.newMeasurement}>
@@ -435,6 +437,7 @@ export const HealthPage = () => {
       </WidgetCard>}
       {view === "fitness" && <FitnessPage key={selectedTenantId} tenantId={selectedTenantId} timezone={data.profile.timezone} />}
       {view === "nutrition" && <NutritionPage key={selectedTenantId} tenantId={selectedTenantId} timezone={data.profile.timezone} />}
+      {view === "analytics" && <HealthAnalytics key={selectedTenantId} tenantId={selectedTenantId} timezone={data.profile.timezone} units={data.profile.units} />}
       {view === "lifestyle" && <WidgetCard module="health" title={text.shared} description={text.sharedHelp}>
         <TextField type="date" label={text.date} value={date} onChange={(event) => { dateManuallySelected.current = true; setDate(event.target.value); }} />
         <form className="health-form" onSubmit={saveDaily}>
