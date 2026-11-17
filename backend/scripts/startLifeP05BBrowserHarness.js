@@ -317,6 +317,44 @@ const seedSyntheticData = async () => {
     console.log("Synthetic P09 accounts: productivity-owner@example.test, productivity-member@example.test, productivity-only@example.test, productivity-other@example.test");
   }
 
+  if (process.env.P10_BROWSER_FIXTURES === "1") {
+    const [{ default: HealthProfile }, { default: HealthBodyMeasurement }, { default: HealthGoal }] =
+      await Promise.all([
+        import("../life/health/models/healthProfile.js"),
+        import("../life/health/models/healthBodyMeasurement.js"),
+        import("../life/health/models/healthGoal.js"),
+      ]);
+    await Promise.all([HealthProfile.init(), HealthBodyMeasurement.init(), HealthGoal.init()]);
+    const owner = await createSyntheticUser(User, {
+      name: "Synthetic Health Owner", email: "health-owner@example.test",
+    });
+    const member = await createSyntheticUser(User, {
+      name: "Synthetic Health Member", email: "health-member@example.test",
+    });
+    const shared = await createWorkspace(owner, {
+      name: "Health shared workspace", role: "owner", modules: ["health", "journal"],
+    }, stores);
+    await JournalEntry.create({
+      tenantId: shared._id,
+      userId: owner._id,
+      journalDate: currentJournalDate,
+      timezone: journalTimezone,
+      wellbeing: { sleepHours: 8, waterLiters: 2, steps: 9000, workoutMinutes: 60 },
+      reflections: { gratitude: "Synthetic private Health browser reflection" },
+    });
+    await membershipRepository.create({ tenantId: shared._id, userId: member._id, role: "member" });
+    await createWorkspace(owner, {
+      name: "Health-only workspace", role: "owner", modules: ["health"],
+    }, stores);
+    await createWorkspace(owner, {
+      name: "Journal-only workspace", role: "owner", modules: ["journal"],
+    }, stores);
+    await createWorkspace(owner, {
+      name: "Workspace without Health", role: "owner", modules: [],
+    }, stores);
+    console.log("Synthetic P10 accounts: health-owner@example.test, health-member@example.test");
+  }
+
   await createSyntheticUser(User, {
     name: "Synthetic Admin Without Membership",
     email: "admin-no-workspace@example.test",

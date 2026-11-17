@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import process from 'node:process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import mongoose from 'mongoose';
@@ -213,7 +214,7 @@ test('context validates selection and returns server-derived modules and members
       {
         key: 'health',
         name: 'Health',
-        implemented: false,
+        implemented: true,
         entitled: false,
         available: false,
       },

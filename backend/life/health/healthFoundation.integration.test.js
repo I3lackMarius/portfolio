@@ -1,0 +1,281 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import test, { after, before, beforeEach } from 'node:test';
+import HealthBodyMeasurement from './models/healthBodyMeasurement.js';
+import HealthGoal from './models/healthGoal.js';
+import HealthProfile from './models/healthProfile.js';
+import { healthFoundationService as service } from './services/healthFoundationService.js';
+import app from '../../app.js';
+import User from '../../models/User.js';
+import Session from '../../models/Session.js';
+import { hashSessionToken, sessionCookieName } from '../../security/session.js';
+import { Entitlement, entitlementRepository } from '../core/entitlementRepository.js';
+import { Membership, membershipRepository } from '../core/membershipRepository.js';
+import { Tenant } from '../core/tenantRepository.js';
+import { tenantService } from '../core/tenantService.js';
+import JournalEntry from '../journal/models/journalEntrySchema.js';
+import JournalProfile from '../journal/models/journalProfileSchema.js';
+import vercelProfile from '../../../api/life/v1/health/profile.js';
+import vercelMeasurements from '../../../api/life/v1/health/measurements.js';
+import vercelMeasurement from '../../../api/life/v1/health/measurements/[id].js';
+import vercelSummary from '../../../api/life/v1/health/body-summary.js';
+import vercelGoals from '../../../api/life/v1/health/goals.js';
+import vercelGoal from '../../../api/life/v1/health/goals/[id].js';
+import vercelMetrics from '../../../api/life/v1/health/metrics/[date].js';
+import vercelTargets from '../../../api/life/v1/health/targets.js';
+import vercelExport from '../../../api/life/v1/health/export.js';
+
+let mongo;
+let server;
+let vercelServer;
+let baseUrl;
+let vercelBaseUrl;
+const tenantId = new mongoose.Types.ObjectId();
+const otherTenantId = new mongoose.Types.ObjectId();
+const userId = new mongoose.Types.ObjectId();
+const otherUserId = new mongoose.Types.ObjectId();
+const owner = { tenantId, userId };
+const member = { tenantId, userId: otherUserId };
+const otherTenant = { tenantId: otherTenantId, userId };
+
+before(async () => {
+  mongo = await MongoMemoryReplSet.create({
+    binary: { version: '7.0.14' },
+    instance: { dbName: 'life2_p10_foundation_test' },
+    replSet: { count: 1 },
+  });
+  await mongoose.connect(mongo.getUri());
+  await Promise.all([
+    HealthProfile.init(), HealthBodyMeasurement.init(), HealthGoal.init(), User.init(),
+    Session.init(), Entitlement.init(), Membership.init(), Tenant.init(), JournalEntry.init(), JournalProfile.init(),
+  ]);
+  server = createServer(app);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  vercelServer = createServer(vercelProfile);
+  await new Promise((resolve, reject) => {
+    vercelServer.once('error', reject);
+    vercelServer.listen(0, '127.0.0.1', resolve);
+  });
+  vercelBaseUrl = `http://127.0.0.1:${vercelServer.address().port}`;
+}, { timeout: 180_000 });
+
+beforeEach(async () => {
+  await Promise.all([
+    HealthProfile.deleteMany({}),
+    HealthBodyMeasurement.deleteMany({}),
+    HealthGoal.deleteMany({}),
+    User.deleteMany({}), Session.deleteMany({}), Entitlement.deleteMany({}),
+    Membership.deleteMany({}), Tenant.deleteMany({}), JournalEntry.deleteMany({}), JournalProfile.deleteMany({}),
+  ]);
+});
+
+after(async () => {
+  if (server?.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  if (vercelServer?.listening) await new Promise((resolve, reject) => vercelServer.close((error) => error ? reject(error) : resolve()));
+  await mongoose.disconnect();
+  await mongo?.stop();
+}, { timeout: 30_000 });
+
+const createIdentity = async (email, expiresAt = new Date(Date.now() + 60_000)) => {
+  const user = await User.create({ name: 'Synthetic Health User', email, password: 'synthetic-only-password' });
+  const token = randomBytes(32).toString('hex');
+  await Session.create({ userId: user._id, tokenHash: hashSessionToken(token), expiresAt });
+  const csrfResponse = await fetch(`${baseUrl}/api/auth/csrf`, {
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  const csrf = await csrfResponse.json();
+  const cookie = csrfResponse.headers.getSetCookie().find((item) => item.startsWith('portfolio_csrf=')).split(';', 1)[0];
+  return { user, cookie: `${sessionCookieName(false)}=${token}; ${cookie}`, csrf: csrf.csrfToken };
+};
+
+const request = (identity, tenant, module, path, { method = 'GET', body, key, csrf = true } = {}) => {
+  const url = new URL(`${baseUrl}/api/life/v1/${module}${path}`);
+  url.searchParams.set('tenantId', String(tenant._id));
+  return fetch(url, {
+    method,
+    headers: {
+      Origin: 'http://localhost:5173',
+      Cookie: identity.cookie,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(body && csrf ? { 'X-CSRF-Token': identity.csrf } : {}),
+      ...(key ? { 'Idempotency-Key': key } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+};
+
+test('Health HTTP access enforces entitlement, privacy, CSRF and shared Journal metrics', async () => {
+  for (const handler of [
+    vercelProfile, vercelMeasurements, vercelMeasurement, vercelSummary,
+    vercelGoals, vercelGoal, vercelMetrics, vercelTargets, vercelExport,
+  ]) assert.equal(typeof handler, 'function');
+  const member = await createIdentity('p10-member@example.test');
+  const ownerIdentity = await createIdentity('p10-owner@example.test');
+  const expired = await createIdentity('p10-expired@example.test', new Date(Date.now() - 60_000));
+  const tenant = await tenantService.createSharedTenant('Synthetic Health workspace');
+  const ownerMembership = await membershipRepository.create({ tenantId: tenant._id, userId: ownerIdentity.user._id, role: 'owner' });
+  await membershipRepository.create({ tenantId: tenant._id, userId: member.user._id, role: 'member' });
+  await membershipRepository.create({ tenantId: tenant._id, userId: expired.user._id, role: 'member' });
+  await entitlementRepository.create({ tenantId: tenant._id, moduleKey: 'health' });
+  await entitlementRepository.create({ tenantId: tenant._id, moduleKey: 'journal' });
+  const withoutHealth = await tenantService.createSharedTenant('Synthetic Journal-only workspace');
+  await membershipRepository.create({ tenantId: withoutHealth._id, userId: member.user._id, role: 'member' });
+  await entitlementRepository.create({ tenantId: withoutHealth._id, moduleKey: 'journal' });
+  const healthOnly = await tenantService.createSharedTenant('Synthetic Health-only workspace');
+  await membershipRepository.create({ tenantId: healthOnly._id, userId: member.user._id, role: 'owner' });
+  await entitlementRepository.create({ tenantId: healthOnly._id, moduleKey: 'health' });
+
+  const journal = await request(member, tenant, 'journal', '/entries/2025-03-08', {
+    method: 'PUT', body: { version: 0, wellbeing: { waterLiters: 2, workoutMinutes: 60 }, reflections: { gratitude: 'Synthetic private reflection' } },
+  });
+  assert.equal(journal.status, 200);
+  const read = await request(member, tenant, 'health', '/metrics/2025-03-08');
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get('cache-control'), 'no-store');
+  const readBody = await read.json();
+  assert.equal(readBody.wellbeing.waterLiters, 2);
+  assert.equal(readBody.wellbeing.workoutMinutes, 60);
+  assert.equal(readBody.reflections, undefined);
+  const noCsrf = await request(member, tenant, 'health', '/metrics/2025-03-08', {
+    method: 'PATCH', body: { version: 1, wellbeing: { waterLiters: 3 } }, key: 'http-metrics-key', csrf: false,
+  });
+  assert.equal(noCsrf.status, 403);
+  const changed = await request(member, tenant, 'health', '/metrics/2025-03-08', {
+    method: 'PATCH', body: { version: 1, wellbeing: { waterLiters: 3 }, confirmReplace: true }, key: 'http-metrics-key',
+  });
+  assert.equal(changed.status, 200);
+  assert.equal((await changed.json()).wellbeing.workoutMinutes, 60);
+  const after = await (await request(member, tenant, 'journal', '/entries/2025-03-08')).json();
+  assert.equal(after.wellbeing.waterLiters, 3);
+  assert.equal(after.reflections.gratitude, 'Synthetic private reflection');
+  const targets = await request(member, tenant, 'health', '/targets', {
+    method: 'PATCH', body: { version: 0, targets: { waterLiters: 2.5 } },
+  });
+  assert.equal(targets.status, 200);
+  const journalSettings = await (await request(member, tenant, 'journal', '/settings')).json();
+  assert.equal(journalSettings.targets.waterLiters, 2.5);
+  const forbiddenSettings = await request(member, tenant, 'health', '/targets', {
+    method: 'PATCH', body: { version: 1, timezone: 'Europe/London' },
+  });
+  assert.equal(forbiddenSettings.status, 400);
+  const exported = await request(member, tenant, 'health', '/export?section=metrics');
+  assert.equal(exported.status, 200);
+  assert.equal(JSON.stringify(await exported.json()).includes('Synthetic private reflection'), false);
+
+  const measurement = await request(member, tenant, 'health', '/measurements', {
+    method: 'POST', key: 'http-measurement-key',
+    body: { date: '2025-03-08', recordedAt: '2025-03-08T08:00:00Z', weightKg: 80 },
+  });
+  assert.equal(measurement.status, 200);
+  const item = await measurement.json();
+  assert.equal((await request(ownerIdentity, tenant, 'health', `/measurements/${item.id}`)).status, 404);
+  assert.equal((await (await request(ownerIdentity, tenant, 'health', '/export?section=measurements')).json()).items.length, 0);
+  assert.equal((await request(member, withoutHealth, 'health', '/profile')).status, 403);
+  assert.equal((await request(member, healthOnly, 'journal', '/settings')).status, 403);
+  assert.equal((await request(member, healthOnly, 'health', '/profile')).status, 200);
+  const healthOnlyMetric = await request(member, healthOnly, 'health', '/metrics/2025-03-08', {
+    method: 'PATCH', body: { version: 0, wellbeing: { sleepHours: 7 } }, key: 'health-only-key',
+  });
+  assert.equal(healthOnlyMetric.status, 200);
+  const vercelResponse = await fetch(`${vercelBaseUrl}/api/life/v1/health/profile?tenantId=${healthOnly._id}`, {
+    headers: { Origin: 'http://localhost:5173', Cookie: member.cookie },
+  });
+  assert.equal(vercelResponse.status, 200);
+  assert.equal((await request(expired, tenant, 'health', '/profile')).status, 401);
+  await membershipRepository.updateStatus(ownerMembership._id, 'suspended');
+  assert.equal((await request(ownerIdentity, tenant, 'health', '/profile')).status, 403);
+});
+
+test('profile height history and version conflicts remain user- and tenant-scoped', async () => {
+  assert.equal((await service.getProfile(owner)).version, 0);
+  const first = await service.saveProfile(owner, { version: 0, heightCm: 180, notes: 'Synthetic note' });
+  assert.equal(first.version, 1);
+  assert.equal(first.heightHistory[0].value, 180);
+  const second = await service.saveProfile(owner, { version: 1, heightCm: 181 });
+  assert.equal(second.version, 2);
+  assert.deepEqual(second.heightHistory.map(({ value }) => value), [180, 181]);
+  await assert.rejects(service.saveProfile(owner, { version: 1, heightCm: 182 }), { statusCode: 409 });
+  assert.equal((await service.getProfile(member)).version, 0);
+  assert.equal((await service.getProfile(otherTenant)).version, 0);
+  await assert.rejects(service.deleteProfile(owner, { version: 2, confirm: 'wrong' }), TypeError);
+  await assert.rejects(service.deleteProfile(owner, { version: 1, confirm: 'delete-profile' }), { statusCode: 409 });
+  assert.deepEqual(await service.deleteProfile(owner, { version: 2, confirm: 'delete-profile' }), { deleted: true });
+});
+
+test('measurements support multiple readings, idempotency, privacy and controlled deletion', async () => {
+  const body = { date: '2025-03-08', recordedAt: '2025-03-08T08:00:00Z', weightKg: 80, heightCm: 180 };
+  const first = await service.createMeasurement(owner, body, 'measurement-first');
+  const replay = await service.createMeasurement(owner, body, 'measurement-first');
+  assert.equal(first.id, replay.id);
+  assert.equal(first.bmi, 24.69);
+  await assert.rejects(
+    service.createMeasurement(owner, { ...body, weightKg: 81 }, 'measurement-first'),
+    { statusCode: 409, code: 'IDEMPOTENCY_KEY_REUSED' },
+  );
+  const second = await service.createMeasurement(owner, {
+    ...body, recordedAt: '2025-03-08T09:00:00Z', weightKg: 79,
+  }, 'measurement-second');
+  assert.notEqual(first.id, second.id);
+  assert.equal(second.bmi, 24.38);
+  assert.deepEqual(
+    (await service.listMeasurements(owner, { from: '2025-03-08', to: '2025-03-08' })).items.map((item) => item.weightKg),
+    [79, 80],
+  );
+  const summary = await service.bodySummary(owner, { from: '2025-03-08', to: '2025-03-08' });
+  assert.equal(summary.metrics.weightKg.latest, 79);
+  assert.equal(summary.metrics.weightKg.changeFromPrevious, -1);
+  assert.equal(summary.metrics.weightKg.changeInPeriod, -1);
+  assert.equal(summary.metrics.waistCm.latest, null);
+  assert.equal((await service.listMeasurements(member, {})).items.length, 0);
+  assert.equal((await service.listMeasurements(otherTenant, {})).items.length, 0);
+  await assert.rejects(service.getMeasurement(member, first.id), { statusCode: 404 });
+  await assert.rejects(service.updateMeasurement(member, first.id, { version: 1, weightKg: 70 }), { statusCode: 404 });
+  const updated = await service.updateMeasurement(owner, first.id, { version: 1, weightKg: 79.5 });
+  assert.equal(updated.version, 2);
+  await assert.rejects(service.deleteMeasurement(owner, first.id, { version: 1 }), { statusCode: 409 });
+  await assert.rejects(service.deleteMeasurement(member, first.id, { version: 2 }), { statusCode: 404 });
+  await service.deleteMeasurement(owner, first.id, { version: 2 });
+  assert.equal((await service.listMeasurements(owner, {})).items.length, 1);
+  assert.equal((await HealthBodyMeasurement.findById(first.id)).version, 3);
+  assert.equal((await service.exportMeasurements(owner, {})).items.length, 2);
+  assert.equal((await service.exportMeasurements(member, {})).items.length, 0);
+});
+
+test('goals use personal readings and reject shared or cross-user writes', async () => {
+  await service.createMeasurement(owner, {
+    date: '2025-03-08', recordedAt: '2025-03-08T08:00:00Z', weightKg: 79,
+  }, 'goal-measurement');
+  const goal = await service.createGoal(owner, {
+    metric: 'weightKg', target: 75, startDate: '2025-03-01',
+  }, 'goal-create-key');
+  const result = await service.listGoals(owner, { status: 'active' });
+  assert.equal(result.items[0].unit, 'kg');
+  assert.deepEqual(result.items[0].progress, { current: 79, difference: 4 });
+  assert.equal((await service.listGoals(member, {})).items.length, 0);
+  await assert.rejects(service.updateGoal(member, goal.id, { version: 1, target: 70 }), { statusCode: 404 });
+  await assert.rejects(service.updateGoal(owner, goal.id, { version: 0, target: 70 }), { statusCode: 409 });
+  const updated = await service.updateGoal(owner, goal.id, { version: 1, target: 78 });
+  assert.equal(updated.target, 78);
+});
+
+test('BMI uses a profile height only when it was recorded before the weight', async () => {
+  await service.saveProfile(owner, { version: 0, heightCm: 180 });
+  await HealthProfile.updateOne(
+    owner,
+    { $set: { 'heightHistory.0.at': new Date('2025-03-08T07:00:00Z') } },
+  );
+  await service.createMeasurement(owner, {
+    date: '2025-03-08', recordedAt: '2025-03-08T08:00:00Z', weightKg: 80,
+  }, 'history-height-key');
+  await service.saveProfile(owner, { version: 1, heightCm: 200 });
+  const summary = await service.bodySummary(owner, {});
+  assert.equal(summary.latestBmi, 24.69);
+  assert.equal(summary.bmiHeightSource, 'profile');
+});

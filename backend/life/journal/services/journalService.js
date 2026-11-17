@@ -18,6 +18,7 @@ import {
   mapJournalError,
 } from '../journalErrors.js';
 import journalRepository from '../repositories/journalRepository.js';
+import { SHARED_METRIC_FIELDS, sharedMetricChanges } from '../domain/sharedMetrics.js';
 
 const entryFields = [
   'timezone',
@@ -42,6 +43,7 @@ const toEntryResponse = (entry) => {
     habitResponses: value.habitResponses,
     wellbeing: value.wellbeing,
     mood: value.mood,
+    sharedMetricProvenance: value.sharedMetricProvenance,
     reflections: value.reflections,
     story: value.story,
     healthNotes: value.healthNotes,
@@ -195,9 +197,14 @@ export const createJournalService = ({
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw journalError(400, 'JOURNAL_VALIDATION_FAILED');
     }
+    if (Object.hasOwn(body, 'confirmReplaceSharedMetrics') &&
+        typeof body.confirmReplaceSharedMetrics !== 'boolean') {
+      throw journalError(400, 'JOURNAL_VALIDATION_FAILED');
+    }
     const version = assertJournalVersion(body.version, { allowCreate: true });
     const content = Object.fromEntries(
-      Object.entries(body).filter(([field]) => field !== 'version'),
+      Object.entries(body).filter(([field]) =>
+        !['version', 'confirmReplaceSharedMetrics'].includes(field)),
     );
     let normalized = normalizeJournalEntry(content, { partial });
     const existing = await repository.findEntryByDate({
@@ -219,15 +226,25 @@ export const createJournalService = ({
       if (partial) throw journalError(404, 'JOURNAL_ENTRY_NOT_FOUND');
       if (version !== 0) throw journalError(409, 'JOURNAL_VERSION_CONFLICT');
       try {
+        const content = normalizeJournalEntry({
+          timezone: DEFAULT_JOURNAL_TIME_ZONE,
+          ...normalized,
+        });
+        const metrics = sharedMetricChanges(
+          null, content, SHARED_METRIC_FIELDS, 'journal', 1, new Date(),
+        );
         const created = await repository.createEntry({
           ...identity,
           journalDate: date,
           status: 'draft',
           version: 1,
-          ...normalizeJournalEntry({
-            timezone: DEFAULT_JOURNAL_TIME_ZONE,
-            ...normalized,
-          }),
+          ...content,
+          sharedMetricProvenance: Object.fromEntries(
+            Object.entries(metrics.provenance).map(([field, value]) => [
+              field.slice('sharedMetricProvenance.'.length), value,
+            ]),
+          ),
+          sharedMetricEvents: metrics.events,
         });
         return toEntryResponse(created);
       } catch (error) {
@@ -245,11 +262,23 @@ export const createJournalService = ({
           mergePartial(existing, normalized),
         )
       : normalized;
+    const metrics = sharedMetricChanges(
+      existing, changes, SHARED_METRIC_FIELDS, 'journal', version + 1, new Date(),
+    );
+    const overwritesHealthValue = metrics.events.some(({ field }) => {
+      const current = field === 'mood' ? existing.mood : existing.wellbeing?.[field];
+      const hasValue = field === 'mood' ? Boolean(current?.length) : current != null;
+      return existing.sharedMetricProvenance?.[field]?.source === 'health' && hasValue;
+    });
+    if (overwritesHealthValue && body.confirmReplaceSharedMetrics !== true) {
+      throw journalError(409, 'SHARED_METRIC_RECONCILIATION_REQUIRED');
+    }
     const updated = await repository.updateEntryIfVersion({
       ...identity,
       journalDate: date,
       version,
-      changes,
+      changes: { ...changes, ...metrics.provenance },
+      metricEvents: metrics.events,
     });
     if (!updated) throw journalError(409, 'JOURNAL_VERSION_CONFLICT');
     return toEntryResponse(updated);

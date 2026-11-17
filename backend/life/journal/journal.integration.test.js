@@ -15,6 +15,7 @@ import User from '../../models/User.js';
 import { hashSessionToken, sessionCookieName } from '../../security/session.js';
 import JournalEntry from './models/journalEntrySchema.js';
 import JournalProfile from './models/journalProfileSchema.js';
+import { sharedMetricsService } from '../health/services/sharedMetricsService.js';
 
 globalThis.process.env.NODE_ENV = 'test';
 const { default: app } = await import('../../app.js');
@@ -173,6 +174,150 @@ test('reading an empty journal does not create an entry or profile', async () =>
   assert.equal((await missing.json()).code, 'JOURNAL_ENTRY_NOT_FOUND');
   assert.equal(await JournalEntry.countDocuments(), 0);
   assert.equal(await JournalProfile.countDocuments(), 0);
+});
+
+test('shared metrics preserve Journal reflections, provenance and optimistic concurrency', async () => {
+  const member = await createIdentity('shared-metrics-member@example.test');
+  const owner = await createIdentity('shared-metrics-owner@example.test');
+  const tenant = await createJournalWorkspace('Shared metrics', [
+    { user: owner.user, role: 'owner' },
+    { user: member.user, role: 'member' },
+  ]);
+  const auth = await authenticate(member);
+  const context = { tenantId: tenant._id, userId: member.user._id };
+  const date = '2025-03-08';
+  const created = await request(auth, tenant._id, `/entries/${date}`, {
+    method: 'PUT',
+    body: {
+      version: 0,
+      wellbeing: { waterLiters: 2, sleepHours: 8, steps: 9000, workoutMinutes: 60 },
+      reflections: { gratitude: 'Synthetic private reflection' },
+      notes: 'Synthetic private note',
+    },
+  });
+  assert.equal(created.status, 200);
+
+  const initial = await sharedMetricsService.get(context, date);
+  assert.equal(initial.wellbeing.waterLiters, 2);
+  assert.equal(initial.wellbeing.workoutMinutes, 60);
+  assert.equal(initial.provenance.waterLiters.source, 'journal');
+  assert.equal(initial.reflections, undefined);
+  assert.equal(initial.notes, undefined);
+
+  await assert.rejects(
+    sharedMetricsService.update(context, date, { version: 1, wellbeing: { waterLiters: 2.5 } }, 'shared-unconfirmed-key'),
+    { statusCode: 409, code: 'SHARED_METRIC_RECONCILIATION_REQUIRED' },
+  );
+  const patch = { version: 1, wellbeing: { waterLiters: 2.5 }, confirmReplace: true };
+  const changed = await sharedMetricsService.update(context, date, patch, 'shared-test-key-1');
+  assert.equal(changed.version, 2);
+  assert.equal(changed.provenance.waterLiters.source, 'health');
+  assert.equal(changed.wellbeing.workoutMinutes, 60);
+  const replayed = await sharedMetricsService.update(context, date, patch, 'shared-test-key-1');
+  assert.equal(replayed.version, 2);
+  assert.equal(replayed.replayed, true);
+  await assert.rejects(
+    sharedMetricsService.update(context, date, { version: 1, wellbeing: { waterLiters: 3 } }, 'shared-test-key-1'),
+    { statusCode: 409, code: 'IDEMPOTENCY_KEY_REUSED' },
+  );
+  await assert.rejects(
+    sharedMetricsService.update(context, date, patch, 'shared-test-key-2'),
+    { statusCode: 409, code: 'JOURNAL_VERSION_CONFLICT' },
+  );
+
+  const entry = await (await request(auth, tenant._id, `/entries/${date}`)).json();
+  assert.equal(entry.wellbeing.waterLiters, 2.5);
+  assert.equal(entry.sharedMetricProvenance.waterLiters.source, 'health');
+  assert.equal(entry.reflections.gratitude, 'Synthetic private reflection');
+  assert.equal(entry.notes, 'Synthetic private note');
+  const unconfirmed = await request(auth, tenant._id, `/entries/${date}`, {
+    method: 'PATCH',
+    body: { version: 2, wellbeing: { waterLiters: 3 } },
+  });
+  assert.equal(unconfirmed.status, 409);
+  assert.equal((await unconfirmed.json()).code, 'SHARED_METRIC_RECONCILIATION_REQUIRED');
+  const unconfirmedReplacement = await request(auth, tenant._id, `/entries/${date}`, {
+    method: 'PUT',
+    body: { version: 2, notes: 'Would otherwise erase Health values' },
+  });
+  assert.equal(unconfirmedReplacement.status, 409);
+  const journalUpdate = await request(auth, tenant._id, `/entries/${date}`, {
+    method: 'PATCH',
+    body: { version: 2, wellbeing: { waterLiters: 3 }, confirmReplaceSharedMetrics: true },
+  });
+  assert.equal(journalUpdate.status, 200);
+  const updated = await sharedMetricsService.get(context, date);
+  assert.equal(updated.wellbeing.waterLiters, 3);
+  assert.equal(updated.provenance.waterLiters.source, 'journal');
+  assert.equal(updated.version, 3);
+
+  const stored = await JournalEntry.findOne({ ...context, journalDate: date })
+    .select('+sharedMetricEvents +sharedMetricOperations');
+  const waterEvents = stored.sharedMetricEvents.filter((event) => event.field === 'waterLiters');
+  assert.deepEqual(waterEvents.map((event) => [event.source, event.value]), [
+    ['journal', 2], ['health', 2.5], ['journal', 3],
+  ]);
+  assert.equal(stored.sharedMetricOperations.length, 1);
+  const ownerMetrics = await sharedMetricsService.get(
+    { tenantId: tenant._id, userId: owner.user._id }, date,
+  );
+  assert.equal(ownerMetrics.version, 0);
+  assert.equal(ownerMetrics.wellbeing.waterLiters, null);
+  const exported = await sharedMetricsService.listForExport(context, { section: 'metrics' });
+  assert.equal(exported.items.length, 1);
+  assert.deepEqual(exported.items[0].history.filter((event) => event.field === 'waterLiters')
+    .map((event) => event.value), [2, 2.5, 3]);
+  assert.equal(JSON.stringify(exported).includes('Synthetic private reflection'), false);
+  assert.equal((await sharedMetricsService.listForExport(
+    { tenantId: tenant._id, userId: owner.user._id }, { section: 'metrics' },
+  )).items.length, 0);
+
+  const [healthRace, journalRace] = await Promise.all([
+    sharedMetricsService.update(context, date, {
+      version: 3, wellbeing: { waterLiters: 4 }, confirmReplace: true,
+    }, 'shared-race-key').then(() => true, (error) => {
+      assert.equal(error.code, 'JOURNAL_VERSION_CONFLICT');
+      return false;
+    }),
+    request(auth, tenant._id, `/entries/${date}`, {
+      method: 'PATCH', body: { version: 3, notes: 'Synthetic concurrent note' },
+    }),
+  ]);
+  assert.ok([200, 409].includes(journalRace.status));
+  assert.equal(Number(healthRace) + Number(journalRace.status === 200), 1);
+  const afterRace = await (await request(auth, tenant._id, `/entries/${date}`)).json();
+  assert.equal(afterRace.version, 4);
+  assert.equal(afterRace.reflections.gratitude, 'Synthetic private reflection');
+});
+
+test('shared Health writes create a draft once and reject invalid or conflicting updates', async () => {
+  const member = await createIdentity('shared-metrics-health@example.test');
+  const tenant = await createJournalWorkspace('Health draft', [
+    { user: member.user, role: 'owner' },
+  ]);
+  const context = { tenantId: tenant._id, userId: member.user._id };
+  const date = '2025-03-09';
+  const body = { version: 0, wellbeing: { waterLiters: 1.5 }, mood: ['focused'] };
+  const outcomes = await Promise.all([
+    sharedMetricsService.update(context, date, body, 'shared-create-key'),
+    sharedMetricsService.update(context, date, body, 'shared-create-key'),
+  ]);
+  assert.deepEqual(outcomes.map((item) => item.version), [1, 1]);
+  assert.equal(outcomes.filter((item) => item.replayed).length, 1);
+  const entry = await JournalEntry.findOne({ ...context, journalDate: date })
+    .select('+sharedMetricEvents +sharedMetricOperations');
+  assert.equal(entry.status, 'draft');
+  assert.equal(entry.sharedMetricOperations.length, 1);
+  assert.equal(entry.sharedMetricEvents.length, 2);
+  assert.equal(await JournalEntry.countDocuments(context), 1);
+  await assert.rejects(
+    sharedMetricsService.update(context, date, { version: 1, wellbeing: { steps: -1 } }, 'shared-invalid-key'),
+    TypeError,
+  );
+  await assert.rejects(
+    sharedMetricsService.update(context, date, { version: 1, reflections: { success: 'not allowed' } }, 'shared-invalid-key'),
+    { statusCode: 400 },
+  );
 });
 
 test('journal entries are user-private and writes use optimistic versions', async () => {

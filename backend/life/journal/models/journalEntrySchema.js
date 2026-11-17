@@ -46,6 +46,38 @@ const storySchema = new Schema(
   { _id: false },
 );
 
+const metricProvenanceSchema = new Schema(
+  {
+    source: { type: String, enum: ['journal', 'health'], required: true },
+    version: { type: Number, min: 1, required: true },
+    at: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+const metricEventSchema = new Schema(
+  {
+    field: {
+      type: String,
+      enum: ['sleepHours', 'waterLiters', 'steps', 'workoutMinutes', 'energy', 'mood'],
+      required: true,
+    },
+    value: { type: Schema.Types.Mixed, default: null },
+    source: { type: String, enum: ['journal', 'health'], required: true },
+    version: { type: Number, min: 1, required: true },
+    at: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+const metricOperationSchema = new Schema(
+  {
+    keyHash: { type: String, required: true },
+    requestHash: { type: String, required: true },
+  },
+  { _id: false },
+);
+
 const journalEntrySchema = new Schema(
   {
     tenantId: {
@@ -70,6 +102,16 @@ const journalEntrySchema = new Schema(
     story: { type: storySchema, default: () => ({}) },
     healthNotes: { type: String, default: '', maxlength: 5000 },
     notes: { type: String, default: '', maxlength: 5000 },
+    sharedMetricProvenance: {
+      sleepHours: { type: metricProvenanceSchema, default: undefined },
+      waterLiters: { type: metricProvenanceSchema, default: undefined },
+      steps: { type: metricProvenanceSchema, default: undefined },
+      workoutMinutes: { type: metricProvenanceSchema, default: undefined },
+      energy: { type: metricProvenanceSchema, default: undefined },
+      mood: { type: metricProvenanceSchema, default: undefined },
+    },
+    sharedMetricEvents: { type: [metricEventSchema], default: [], select: false },
+    sharedMetricOperations: { type: [metricOperationSchema], default: [], select: false },
   },
   { timestamps: true, versionKey: false },
 );

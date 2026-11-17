@@ -12,7 +12,7 @@ const modules = Object.freeze({
   health: Object.freeze({
     key: 'health',
     name: 'Health',
-    implemented: false,
+    implemented: true,
   }),
   journal: Object.freeze({
     key: 'journal',

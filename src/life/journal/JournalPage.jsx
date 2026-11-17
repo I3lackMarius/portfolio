@@ -174,6 +174,7 @@ const messages = {
     saveSettings: "Save settings",
     settingsSaved: "Settings saved.",
     versionConflict: "This entry changed in another session. Reload it before saving again.",
+    confirmHealthReplacement: "Replace values previously recorded in Health?",
     invalidInput: "Check the date, timezone, and wellbeing values.",
     sessionExpired: "Your session has expired. Sign in again to continue.",
     searchFailed: "Search could not be completed.",
@@ -285,6 +286,7 @@ const messages = {
     saveSettings: "Salva impostazioni",
     settingsSaved: "Impostazioni salvate.",
     versionConflict: "Questa voce è cambiata in un'altra sessione. Ricaricala prima di salvare.",
+    confirmHealthReplacement: "Sostituire valori inseriti in Salute?",
     invalidInput: "Controlla data, fuso orario e valori del benessere.",
     sessionExpired: "La sessione è scaduta. Accedi di nuovo per continuare.",
     searchFailed: "Impossibile completare la ricerca.",
@@ -882,6 +884,18 @@ export const JournalPage = () => {
   const saveEntry = async (event) => {
     event.preventDefault();
     if (!selectedTenantId || currentEntry.loading || currentEntry.busy) return;
+    const replacesHealth = [...Object.keys(EMPTY_WELLBEING), "mood"].some((field) => {
+      const previous = field === "mood"
+        ? currentEntry.entry?.mood ?? []
+        : currentEntry.entry?.wellbeing?.[field] ?? null;
+      const next = field === "mood"
+        ? currentEntry.content.mood
+        : currentEntry.content.wellbeing?.[field] ?? null;
+      const hasValue = field === "mood" ? previous.length > 0 : previous !== null;
+      return hasValue && currentEntry.entry?.sharedMetricProvenance?.[field]?.source === "health" &&
+        JSON.stringify(previous) !== JSON.stringify(next);
+    });
+    if (replacesHealth && !window.confirm(text.confirmHealthReplacement)) return;
     setEntryData((current) => ({ ...current, busy: true, message: "", error: "" }));
     try {
       await getCsrfToken();
@@ -897,6 +911,7 @@ export const JournalPage = () => {
           healthNotes: currentEntry.content.healthNotes,
           notes: currentEntry.content.notes,
           version: currentEntry.entry?.version ?? 0,
+          ...(replacesHealth ? { confirmReplaceSharedMetrics: true } : {}),
         },
         { params: { tenantId: selectedTenantId } },
       );

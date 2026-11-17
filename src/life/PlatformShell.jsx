@@ -8,6 +8,7 @@ import {
   useParams,
 } from "react-router-dom";
 import i18next from "i18next";
+import PropTypes from "prop-types";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLife } from "./LifeProvider.jsx";
 import { LifeShell, ThemeToggleButton, useTheme } from "./ThemeProvider.jsx";
@@ -19,6 +20,12 @@ import "./life.css";
 const ProductivityPage = lazy(() =>
   import("./productivity/ProductivityPage.jsx").then((module) => ({
     default: module.ProductivityPage,
+  })),
+);
+
+const HealthPage = lazy(() =>
+  import("./health/HealthPage.jsx").then((module) => ({
+    default: module.HealthPage,
   })),
 );
 
@@ -157,6 +164,12 @@ const NavigationLink = ({ to, label, shortLabel, end = false }) => (
     <span className="life-nav-link__label">{label}</span>
   </NavLink>
 );
+NavigationLink.propTypes = {
+  to: PropTypes.string.isRequired,
+  label: PropTypes.string.isRequired,
+  shortLabel: PropTypes.string.isRequired,
+  end: PropTypes.bool,
+};
 
 export const PlatformShell = () => {
   const {
@@ -481,6 +494,13 @@ export const ModulePage = () => {
     return (
       <Suspense fallback={<p className="life-notice" role="status">{text.loadingContext}</p>}>
         <ProductivityPage key={selectedTenantId} />
+      </Suspense>
+    );
+  }
+  if (moduleKey === "health") {
+    return (
+      <Suspense fallback={<p className="life-notice" role="status">{text.loadingContext}</p>}>
+        <HealthPage key={selectedTenantId} />
       </Suspense>
     );
   }

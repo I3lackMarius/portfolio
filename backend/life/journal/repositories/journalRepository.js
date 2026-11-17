@@ -13,10 +13,17 @@ const journalRepository = {
     journalDate,
     version,
     changes,
+    metricEvents,
   }) =>
     JournalEntry.findOneAndUpdate(
       { tenantId, userId, journalDate, version },
-      { $set: changes, $inc: { version: 1 } },
+      {
+        $set: changes,
+        $inc: { version: 1 },
+        ...(metricEvents?.length
+          ? { $push: { sharedMetricEvents: { $each: metricEvents } } }
+          : {}),
+      },
       { new: true, runValidators: true },
     ),
 

@@ -1,0 +1,58 @@
+.health-page {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.health-tabs, .health-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.health-grid, .health-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.health-form fieldset {
+  border: 1px solid var(--life-line);
+  min-width: 0;
+}
+
+.health-mood {
+  display: inline-flex;
+  align-items: center;
+  margin: 0.5rem;
+}
+
+.health-list {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+}
+
+.health-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--life-line);
+  padding-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.health-chart {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.health-chart svg {
+  width: 100%;
+  max-height: 12rem;
+  color: var(--life-module-accent);
+}
