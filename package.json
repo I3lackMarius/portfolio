@@ -21,6 +21,7 @@
     "dev:p10-browser": "node backend/scripts/startLifeP10BrowserHarness.js",
     "test:p10a-browser": "node backend/scripts/testLifeP10ABrowser.js",
     "test:p10b-browser": "node backend/scripts/testLifeP10BBrowser.js",
+    "test:p10c-browser": "node backend/scripts/testLifeP10CBrowser.js",
     "seed:content": "node backend/scripts/seedSiteContent.js",
     "seed:content:dry": "node backend/scripts/seedSiteContent.js --dry-run",
     "promote:admin": "node backend/scripts/promoteAdmin.js",

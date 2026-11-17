@@ -72,4 +72,5 @@ Using synthetic identities and isolated MongoDB Memory Server:
   These checks are not a full accessibility, visual, security, integration
   or P10 acceptance audit.
 
-P10C Nutrition and P10D Analytics/Integration have not been implemented.
+At the P10B checkpoint, P10C Nutrition and P10D Analytics/Integration had not
+yet been implemented.

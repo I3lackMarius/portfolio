@@ -7,12 +7,13 @@ import { useLife } from "../LifeProvider.jsx";
 import { DEFAULT_TIME_ZONE, getDateKey } from "../overview/data/dates.js";
 import { canonicalMeasurement, displayMeasurement, measurementLabel, measurementUnit } from "./units.js";
 import { FitnessPage } from "./FitnessPage.jsx";
+import { NutritionPage } from "./NutritionPage.jsx";
 import "./HealthPage.css";
 
 const words = {
   en: {
     title: "Health", intro: "Your personal measurements and daily wellbeing in this workspace.",
-    overview: "Overview", body: "Body", goals: "Goals", fitness: "Fitness", lifestyle: "Lifestyle", settings: "Settings",
+    overview: "Overview", body: "Body", goals: "Goals", fitness: "Fitness", nutrition: "Nutrition", lifestyle: "Lifestyle", settings: "Settings",
     loading: "Loading Health…", error: "Health data could not be loaded or saved. Please try again.",
     conflict: "This record changed in another session. Reload it before saving.",
     saved: "Saved.", reload: "Reload", latest: "Latest weight", previous: "Change from previous",
@@ -32,6 +33,7 @@ const words = {
     workoutFrequency: "Workouts per week", progress: "Current value", delta: "Difference from target",
     shared: "Daily shared metrics", sharedHelp: "Changes also appear in Journal. Saving replaces the selected values.",
     sleepHours: "Sleep (hours)", waterLiters: "Water (liters)", steps: "Steps",
+    waterMilliliters: "Water (milliliters)", waterUnit: "Water unit", liters: "Liters", milliliters: "Milliliters",
     workoutMinutes: "Activity (minutes)", energy: "Energy (1–10)", mood: "Mood",
     source: "Source", legacy: "Existing Journal data", journal: "Journal", health: "Health", workout: "Workout sessions",
     confirmReplace: "Replace values recorded in Journal, derived from workouts or from an unknown source?",
@@ -43,7 +45,7 @@ const words = {
   },
   it: {
     title: "Salute", intro: "Le tue misurazioni personali e il benessere quotidiano in questo spazio.",
-    overview: "Panoramica", body: "Corpo", goals: "Obiettivi", fitness: "Allenamenti", lifestyle: "Stile di vita", settings: "Impostazioni",
+    overview: "Panoramica", body: "Corpo", goals: "Obiettivi", fitness: "Allenamenti", nutrition: "Alimentazione", lifestyle: "Stile di vita", settings: "Impostazioni",
     loading: "Caricamento Salute…", error: "Impossibile caricare o salvare i dati. Riprova.",
     conflict: "Questo elemento è cambiato in un'altra sessione. Ricaricalo prima di salvare.",
     saved: "Salvato.", reload: "Ricarica", latest: "Ultimo peso", previous: "Variazione precedente",
@@ -63,6 +65,7 @@ const words = {
     workoutFrequency: "Allenamenti settimanali", progress: "Valore attuale", delta: "Differenza dal target",
     shared: "Metriche giornaliere condivise", sharedHelp: "Le modifiche compaiono anche in Journal. Il salvataggio sostituisce i valori selezionati.",
     sleepHours: "Sonno (ore)", waterLiters: "Acqua (litri)", steps: "Passi",
+    waterMilliliters: "Acqua (millilitri)", waterUnit: "Unità acqua", liters: "Litri", milliliters: "Millilitri",
     workoutMinutes: "Attività (minuti)", energy: "Energia (1–10)", mood: "Umore",
     source: "Fonte", legacy: "Dati Journal esistenti", journal: "Journal", health: "Salute", workout: "Sessioni di allenamento",
     confirmReplace: "Sostituire valori inseriti in Journal, derivati dagli allenamenti o provenienti da fonte sconosciuta?",
@@ -138,6 +141,7 @@ export const HealthPage = () => {
   const [editingGoal, setEditingGoal] = useState(null);
   const [goal, setGoal] = useState({ metric: "weightKg", target: "", startDate: date, targetDate: "" });
   const [daily, setDaily] = useState(null);
+  const [waterUnit, setWaterUnit] = useState("liters");
   const [targets, setTargets] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -330,7 +334,11 @@ export const HealthPage = () => {
         params: { ...params, section: "profile" }, signal: controller.signal,
       });
       const result = { ...profileData };
-      for (const section of ["measurements", "goals", "metrics", "fitness-exercises", "fitness-templates", "fitness-sessions"]) {
+      const { data: nutritionTargets } = await api.get("/life/v1/health/export", {
+        params: { ...params, section: "nutrition-targets" }, signal: controller.signal,
+      });
+      result["nutrition-targets"] = nutritionTargets;
+      for (const section of ["measurements", "goals", "metrics", "fitness-exercises", "fitness-templates", "fitness-sessions", "nutrition-foods", "nutrition-recipes", "nutrition-meals"]) {
         result[section] = [];
         let nextPage = 1;
         let hasMore = true;
@@ -373,7 +381,7 @@ export const HealthPage = () => {
     <section className="life-page health-page">
       <header className="life-page-heading"><div><h1>{text.title}</h1><p>{text.intro}</p></div></header>
       <nav className="health-tabs" aria-label={text.title}>
-        {["overview", "body", "goals", "fitness", "lifestyle", "settings"].map((item) =>
+        {["overview", "body", "goals", "fitness", "nutrition", "lifestyle", "settings"].map((item) =>
           <Button key={item} variant={view === item ? "primary" : "secondary"} onClick={() => { if (view === "fitness" && item !== "fitness") setReload((value) => value + 1); setView(item); }}>{text[item]}</Button>)}
       </nav>
       {error && <p className="life-notice" role="alert">{error === "conflict" ? text.conflict : text.error} <Button variant="ghost" onClick={() => setReload((value) => value + 1)}>{text.reload}</Button></p>}
@@ -426,10 +434,17 @@ export const HealthPage = () => {
         <div className="health-actions"><Button variant="secondary" disabled={goalPage === 1} onClick={() => setGoalPage((value) => value - 1)}>{text.firstPage}</Button><span>{text.page} {goalPage}</span><Button variant="secondary" disabled={!data.goals.hasMore} onClick={() => setGoalPage((value) => value + 1)}>{text.nextPage}</Button></div>
       </WidgetCard>}
       {view === "fitness" && <FitnessPage key={selectedTenantId} tenantId={selectedTenantId} timezone={data.profile.timezone} />}
+      {view === "nutrition" && <NutritionPage key={selectedTenantId} tenantId={selectedTenantId} timezone={data.profile.timezone} />}
       {view === "lifestyle" && <WidgetCard module="health" title={text.shared} description={text.sharedHelp}>
         <TextField type="date" label={text.date} value={date} onChange={(event) => { dateManuallySelected.current = true; setDate(event.target.value); }} />
         <form className="health-form" onSubmit={saveDaily}>
-          {sharedFields.map((field) => <TextField key={field} type="number" step={["steps", "workoutMinutes", "energy"].includes(field) ? "1" : "0.01"} label={text[field]} helperText={daily.provenance[field] ? `${text.source}: ${text[daily.provenance[field].source]}` : undefined} value={daily.wellbeing[field] ?? ""} onChange={(event) => setDaily({ ...daily, wellbeing: { ...daily.wellbeing, [field]: event.target.value } })} />)}
+          <SelectField label={text.waterUnit} value={waterUnit} options={[{ value: "liters", label: text.liters }, { value: "milliliters", label: text.milliliters }]} onChange={(event) => setWaterUnit(event.target.value)} />
+          {sharedFields.map((field) => {
+            const isMilliliters = field === "waterLiters" && waterUnit === "milliliters";
+            const value = daily.wellbeing[field];
+            const display = isMilliliters && value !== "" && value != null ? Math.round(Number(value) * 1000 * 1000) / 1000 : value ?? "";
+            return <TextField key={field} type="number" step={isMilliliters || ["steps", "workoutMinutes", "energy"].includes(field) ? "1" : field === "waterLiters" ? "0.001" : "0.01"} label={isMilliliters ? text.waterMilliliters : text[field]} helperText={daily.provenance[field] ? `${text.source}: ${text[daily.provenance[field].source]}` : undefined} value={display} onChange={(event) => setDaily({ ...daily, wellbeing: { ...daily.wellbeing, [field]: isMilliliters && event.target.value !== "" ? Number(event.target.value) / 1000 : event.target.value } })} />;
+          })}
           <fieldset><legend>{text.mood}</legend>{Object.entries(text.moods).map(([mood, label]) => <label key={mood} className="health-mood"><input type="checkbox" checked={daily.mood.includes(mood)} onChange={(event) => setDaily({ ...daily, mood: event.target.checked ? [...daily.mood, mood] : daily.mood.filter((value) => value !== mood) })} /> {label}</label>)}</fieldset>
           <Button type="submit" disabled={busy}>{text.save}</Button>
         </form>

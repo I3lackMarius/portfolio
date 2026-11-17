@@ -7,6 +7,7 @@ import { healthFoundationService as health } from '../services/healthFoundationS
 import { fitnessService as fitness } from '../services/fitnessService.js';
 import { reconcileWorkoutDay } from '../services/workoutReconciliation.js';
 import { sharedMetricsService as metrics } from '../services/sharedMetricsService.js';
+import { nutritionService as nutrition } from '../services/nutritionService.js';
 
 const router = express.Router();
 const handle = (action) => async (req, res, next) => {
@@ -67,6 +68,28 @@ router.delete('/fitness/sessions/:id', handle((req, context) => fitness.deleteSe
 router.get('/fitness/progression', handle((req, context) => fitness.progression(context, req.query)));
 router.post('/fitness/reconcile/:date', handle((req, context) =>
   reconcileWorkoutDay(context, req.params.date, req.body, req.get('Idempotency-Key'))));
+router.get('/nutrition/foods', handle((req, context) => nutrition.listFoods(context, req.query)));
+router.post('/nutrition/foods', handle((req, context) =>
+  nutrition.createFood(context, req.body, req.get('Idempotency-Key'))));
+router.patch('/nutrition/foods/:id', handle((req, context) => nutrition.updateFood(context, req.params.id, req.body)));
+router.get('/nutrition/recipes', handle((req, context) => nutrition.listRecipes(context, req.query)));
+router.post('/nutrition/recipes', handle((req, context) =>
+  nutrition.createRecipe(context, req.body, req.get('Idempotency-Key'))));
+router.patch('/nutrition/recipes/:id', handle((req, context) => nutrition.updateRecipe(context, req.params.id, req.body)));
+router.post('/nutrition/recipes/:id/duplicate', handle((req, context) =>
+  nutrition.duplicateRecipe(context, req.params.id, req.body, req.get('Idempotency-Key'))));
+router.get('/nutrition/meals', handle((req, context) => nutrition.listMeals(context, req.query)));
+router.post('/nutrition/meals', handle((req, context) =>
+  nutrition.createMeal(context, req.body, req.get('Idempotency-Key'))));
+router.patch('/nutrition/meals/:id', handle((req, context) => nutrition.updateMeal(context, req.params.id, req.body)));
+router.delete('/nutrition/meals/:id', handle((req, context) => nutrition.deleteMeal(context, req.params.id, req.body)));
+router.get('/nutrition/meals/:id/revisions', handle((req, context) => nutrition.mealHistory(context, req.params.id)));
+router.post('/nutrition/meals/:id/duplicate', handle((req, context) =>
+  nutrition.duplicateMeal(context, req.params.id, req.body, req.get('Idempotency-Key'))));
+router.get('/nutrition/daily/:date', handle((req, context) => nutrition.daily(context, req.params.date)));
+router.get('/nutrition/statistics', handle((req, context) => nutrition.statistics(context, req.query)));
+router.get('/nutrition/targets', handle((_req, context) => nutrition.getTargets(context)));
+router.patch('/nutrition/targets', handle((req, context) => nutrition.updateTargets(context, req.body)));
 router.get('/export', handle(async (req, context) => {
   const { section, ...query } = req.query;
   if (section === 'metrics') return metrics.listForExport(context, req.query);
@@ -75,6 +98,12 @@ router.get('/export', handle(async (req, context) => {
   if (section === 'fitness-exercises') return fitness.listExercises(context, query);
   if (section === 'fitness-templates') return fitness.listTemplates(context, query);
   if (section === 'fitness-sessions') return fitness.exportSessions(context, query);
+  if (section === 'nutrition-foods') return nutrition.listFoods(context, query);
+  if (section === 'nutrition-recipes') return nutrition.listRecipes(context, query);
+  if (section === 'nutrition-meals') return nutrition.exportMeals(context, query);
+  if (section === 'nutrition-targets' && Object.keys(query).every((key) => key === 'tenantId')) {
+    return nutrition.getTargets(context);
+  }
   if (section === 'profile' && Object.keys(query).every((key) => key === 'tenantId')) {
     return { profile: await health.getProfile(context), targets: await journalService.getSettings(context) };
   }
