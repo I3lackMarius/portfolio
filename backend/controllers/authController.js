@@ -1,6 +1,7 @@
 import User from '../models/User.js';
 import Session from '../models/Session.js';
 import LoginAttempt from '../models/LoginAttempt.js';
+import bcrypt from 'bcryptjs';
 import {
   clearAccountLoginAttempts,
 } from '../middleware/loginRateLimit.js';
@@ -27,12 +28,16 @@ const publicUser = (user) => ({
 const validEmail = (email) =>
   email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
+// A non-account hash with the same cost as newly created user passwords.
+const DUMMY_PASSWORD_HASH = '$2a$12$UWw5OGrWSwa4NkUNFoWbLOjrub.h/xFmljLooTKI0AyAKcPofq03a';
+
 export const createAuthController = ({
   UserModel = User,
   SessionModel = Session,
   LoginAttemptModel = LoginAttempt,
   now = () => new Date(),
   createToken = createSessionToken,
+  verifyUnknownPassword = (password) => bcrypt.compare(password, DUMMY_PASSWORD_HASH),
   sessionMaxAgeMs = securityConfig.sessionMaxAgeMs,
   isProduction = securityConfig.isProduction,
 } = {}) => ({
@@ -60,7 +65,10 @@ export const createAuthController = ({
 
     try {
       const user = await UserModel.findOne({ email }).select('+password');
-      if (!user || !(await user.matchPassword(password))) {
+      const passwordMatches = user
+        ? await user.matchPassword(password)
+        : await verifyUnknownPassword(password);
+      if (!user || !passwordMatches) {
         return res.status(401).json({
           success: false,
           code: 'INVALID_CREDENTIALS',

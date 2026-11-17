@@ -1,13 +1,13 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import morgan from 'morgan';
 import portfolioRoutes from './routes/portfolioRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import siteContentRoutes from './routes/siteContentRoutes.js';
 import lifeRoutes from './life/routes/lifeRoutes.js';
 import createCsrfProtection from './middleware/csrf.js';
 import errorHandler from './middleware/error.js';
+import { requestLogger } from './middleware/requestLogger.js';
 import { securityConfig } from './config/security.js';
 
 const app = express();
@@ -38,8 +38,7 @@ const csrfProtection = createCsrfProtection({
 app.set('trust proxy', process.env.VERCEL === '1' ? 1 : false);
 app.use(helmet());
 app.use(cors(corsOptions));
-morgan.token('safe-path', (req) => req.path);
-app.use(morgan(':method :safe-path :status :response-time ms'));
+app.use(requestLogger());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

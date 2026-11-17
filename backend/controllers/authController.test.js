@@ -145,6 +145,29 @@ test('login returns the same unauthorized response for unknown users and wrong p
   });
 });
 
+test('unknown accounts still perform a password check and cannot authenticate', async () => {
+  const checkedPasswords = [];
+  const controller = createAuthController({
+    UserModel: { findOne: () => ({ select: async () => null }) },
+    SessionModel: { create: assert.fail },
+    verifyUnknownPassword: async (password) => {
+      checkedPasswords.push(password);
+      return true;
+    },
+  });
+  const response = createResponse();
+
+  await controller.login(
+    { body: { email: 'unknown@example.test', password: 'synthetic-password' } },
+    response,
+    assert.fail,
+  );
+
+  assert.deepEqual(checkedPasswords, ['synthetic-password']);
+  assert.equal(response.statusCode, 401);
+  assert.equal(response.body.code, 'INVALID_CREDENTIALS');
+});
+
 test('login rejects invalid input before querying the user model', async () => {
   const controller = createAuthController({
     UserModel: { findOne: assert.fail },
