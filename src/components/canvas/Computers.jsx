@@ -3,17 +3,39 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Preload, useGLTF } from "@react-three/drei";
 import { VideoTexture } from "three";
 import CanvasLoader from "../Loader";
+import { useTouchLayout } from "./useTouchLayout.js";
 
 const Computers = ({ isMobile }) => {
-  const computer = useGLTF("./laptop_holoscreen/scene.gltf");
-  const videoFile = "assets/PERNappDemoBackend.mp4";
-  const video = document.createElement("video");
-  video.src = videoFile;
-  video.crossOrigin = "anonymous";
-  video.loop = true;
-  video.muted = true;
-  video.play();
-  const videoTexture = new VideoTexture(video);
+  const computer = useGLTF("/laptop_holoscreen/scene.gltf");
+  const [videoTexture, setVideoTexture] = useState(null);
+
+  useEffect(() => {
+    const video = document.createElement("video");
+    video.loop = true;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.src = "/assets/PERNappDemoBackend.mp4";
+
+    const texture = new VideoTexture(video);
+    let active = true;
+    video
+      .play()
+      .then(() => {
+        if (active) setVideoTexture(texture);
+      })
+      .catch(() => {
+        // Autoplay may be blocked; keep rendering the underlying laptop.
+      });
+
+    return () => {
+      active = false;
+      texture.dispose();
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, []);
 
   return (
     <mesh>
@@ -29,18 +51,20 @@ const Computers = ({ isMobile }) => {
       />
       <primitive
         object={computer.scene}
-        scale={15}
-        position={isMobile ? [0, -3, -2.2] : [0, -2.25, -1.5]}
+        scale={isMobile ? 7 : 15}
+        position={isMobile ? [0, -2.25, 0] : [0, -2.25, -1.5]}
         rotation={[0.5, 0, 0]}
       >
-        <mesh
-          name="Schermo"
-          position={[0, 0.14, -0.112]}
-          rotation={[-0.23, 0, 0]}
-        >
-          <planeGeometry args={[0.35, 0.21, 1]} />
-          <meshStandardMaterial map={videoTexture} transparent />
-        </mesh>
+        {videoTexture && (
+          <mesh
+            name="Schermo"
+            position={[0, 0.14, -0.112]}
+            rotation={[-0.23, 0, 0]}
+          >
+            <planeGeometry args={[0.35, 0.21, 1]} />
+            <meshStandardMaterial map={videoTexture} transparent />
+          </mesh>
+        )}
       </primitive>
     </mesh>
   );
@@ -48,45 +72,38 @@ const Computers = ({ isMobile }) => {
 
 const ComputersCanvas = () => {
   const [isMobile, setIsMobile] = useState(false);
+  const touchLayout = useTouchLayout();
 
   useEffect(() => {
-    // Add a Listener for changes to the screen size
-    const mediaQuery = window.matchMedia("(max-width:500px)");
-
-    // Set the initial value of the `isMobile` state variable
-    setIsMobile(mediaQuery.matches);
-
-    // Define a callback function to handle changes to the media query
-    const handleMediaQueryChange = (event) => {
-      setIsMobile(event.matches);
-    };
-
-    // Add the callback function as a listener for changes to the media query
-    mediaQuery.addEventListener("change", handleMediaQueryChange);
-    return () => {
-      // Remove the listener when the component is unmounted
-      mediaQuery.removeEventListener("change", handleMediaQueryChange);
-    };
+    const mediaQuery = window.matchMedia("(max-width: 500px)");
+    const updateLayout = () => setIsMobile(mediaQuery.matches);
+    updateLayout();
+    mediaQuery.addEventListener("change", updateLayout);
+    return () => mediaQuery.removeEventListener("change", updateLayout);
   }, []);
 
   return (
     <Canvas
       frameloop="demand"
-      shadows
+      shadows={!touchLayout}
+      dpr={touchLayout ? 1 : [1, 2]}
       camera={{ position: [20, 3, 5], fov: 25 }}
-      gl={{ preserveDrawingBuffer: true }}
+      gl={{ preserveDrawingBuffer: !touchLayout }}
+      style={touchLayout ? { pointerEvents: "none" } : undefined}
     >
       <Suspense fallback={<CanvasLoader />}>
         <OrbitControls
           autoRotate
           autoRotateSpeed={0.5}
           enableZoom={false}
+          enableRotate={!touchLayout}
+          enablePan={!touchLayout}
           maxPolarAngle={Math.PI / 2}
           minPolarAngle={Math.PI / 2}
         />
         <Computers isMobile={isMobile} />
       </Suspense>
-      <Preload all />
+      {!touchLayout && <Preload all />}
     </Canvas>
   );
 };

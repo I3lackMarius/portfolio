@@ -1,3 +1,4 @@
+import { useTouchLayout } from "./components/canvas/useTouchLayout.js";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 
@@ -15,22 +16,25 @@ import {
 import Login from "./components/Login.jsx";
 import PrivateArea from "./components/PrivateArea.jsx";
 
-const PortfolioPage = () => (
-  <div className="relative z-0 bg-primary">
-    <div className="bg-hero-pattern bg-cover bg-no-repeat bg-center">
-      <Navbar />
-      <Hero />
+const PortfolioPage = () => {
+  const touchLayout = useTouchLayout();
+  return (
+    <div className="relative z-0 bg-primary">
+      <div className="bg-hero-pattern bg-cover bg-no-repeat bg-center">
+        <Navbar />
+        <Hero />
+      </div>
+      {!touchLayout && <StarsCanvas />}
+      <About />
+      <Experience />
+      <Tech />
+      <Works />
+      <div className="relative z-0">
+        <Contact />
+      </div>
     </div>
-    <StarsCanvas />
-    <About />
-    <Experience />
-    <Tech />
-    <Works />
-    <div className="relative z-0">
-      <Contact />
-    </div>
-  </div>
-);
+  );
+};
 
 const PrivateRoute = () => {
   const { user, loading } = useAuth();
