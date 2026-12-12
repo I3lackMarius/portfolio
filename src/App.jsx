@@ -1,3 +1,4 @@
+import NetworkBackdrop from "./components/NetworkBackdrop.jsx";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 
@@ -17,6 +18,7 @@ import PrivateArea from "./components/PrivateArea.jsx";
 const PortfolioPage = () => {
   return (
     <div className="portfolio-page relative z-0 bg-primary">
+      <NetworkBackdrop />
       <div className="bg-hero-pattern bg-cover bg-no-repeat bg-center">
         <Navbar />
         <Hero />

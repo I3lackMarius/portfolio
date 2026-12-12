@@ -227,3 +227,24 @@ body {
   background-repeat: repeat, no-repeat, no-repeat;
   background-size: 580px 420px, auto, auto;
 }
+
+.portfolio-page:has(> .portfolio-network-canvas[data-animated]) {
+  background-image: radial-gradient(ellipse at 92% 18%, #083f48 0%, transparent 58%),
+    linear-gradient(114deg, #090d24 0%, #09162b 56%, #072b37 100%);
+  background-repeat: no-repeat;
+  background-size: auto;
+}
+
+.portfolio-network-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.portfolio-network-canvas[data-animated] {
+  visibility: visible;
+}
