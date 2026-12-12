@@ -1,5 +1,5 @@
 export function networkBudget(width, height, coarse) {
-  const pixelLimit = coarse ? 540_000 : 1_250_000;
+  const pixelLimit = coarse ? 850_000 : 2_850_000;
   const scale = Math.min(1, Math.sqrt(pixelLimit / (width * height)));
   return {
     width: Math.max(1, Math.floor(width * scale)),

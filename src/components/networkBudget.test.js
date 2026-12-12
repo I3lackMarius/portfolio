@@ -4,10 +4,12 @@ import { networkBudget, nextFrameStep } from "./networkBudget.js";
 
 test("network caps pixels and points on high-resolution and touch screens", () => {
   const desktop = networkBudget(3840, 2160, false);
-  assert.ok(desktop.width * desktop.height <= 1_250_000);
+  assert.ok(desktop.width * desktop.height <= 2_850_000);
   assert.ok(desktop.count <= 64);
+  const legion = networkBudget(1821, 1464, false);
+  assert.deepEqual([legion.width, legion.height], [1821, 1464]);
   const phone = networkBudget(430, 932, true);
-  assert.ok(phone.width * phone.height <= 540_000);
+  assert.ok(phone.width * phone.height <= 850_000);
   assert.ok(phone.count <= 28);
   assert.equal(phone.width, 430);
 });

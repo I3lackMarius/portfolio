@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { networkBudget, nextFrameStep } from "./networkBudget.js";
 
 const LINK_DISTANCE = 145;
@@ -6,24 +6,12 @@ const POINTER_DISTANCE = 195;
 
 export default function NetworkBackdrop() {
   const ref = useRef(null);
-  const preference = useRef(false);
-  const syncRef = useRef(null);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [enabled, setEnabled] = useState(false);
-
-  function toggle() {
-    preference.current = !preference.current;
-    setEnabled(preference.current);
-    syncRef.current?.();
-  }
-
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas.getContext("2d");
     if (!ctx) return undefined;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const paused = () => reduced.matches && !preference.current;
     const coarse = window.matchMedia("(pointer: coarse)");
     let width = 0, height = 0, points = [], pointer = null, frame = 0, last = null, painted = false;
 
@@ -43,7 +31,7 @@ export default function NetworkBackdrop() {
         const a = Math.random() * Math.PI * 2;
         const speed = 9 + Math.random() * 14;
         return { x: Math.random() * w, y: Math.random() * h,
-          dx: Math.cos(a) * speed, dy: Math.sin(a) * speed, r: 1.15 + Math.random() * 2.25 };
+          dx: Math.cos(a) * speed, dy: Math.sin(a) * speed, r: 1.4 + Math.random() * 2.3 };
       });
     }
 
@@ -51,7 +39,7 @@ export default function NetworkBackdrop() {
       const dx = a.x - b.x, dy = a.y - b.y;
       const square = dx * dx + dy * dy;
       if (square >= distance * distance) return;
-      ctx.globalAlpha = (1 - Math.sqrt(square) / distance) * (glow ? 0.62 : 0.39);
+      ctx.globalAlpha = (1 - Math.sqrt(square) / distance) * (glow ? 0.82 : 0.56);
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -60,16 +48,17 @@ export default function NetworkBackdrop() {
 
     function draw(now) {
       frame = 0;
-      if (document.hidden || paused()) return;
-      const dt = nextFrameStep(now, last, coarse.matches);
+      if (document.hidden) return;
+      const dt = nextFrameStep(now, last, coarse.matches || reduced.matches);
       if (dt !== null) {
         last = now;
         ctx.clearRect(0, 0, width, height);
-        ctx.strokeStyle = "#b1d6e5";
-        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = "#caedf8";
+        ctx.lineWidth = 1.15;
         for (const point of points) {
-          point.x += point.dx * dt;
-          point.y += point.dy * dt;
+          const pace = reduced.matches ? 0.45 : 1;
+          point.x += point.dx * dt * pace;
+          point.y += point.dy * dt * pace;
           if (point.x <= 0 || point.x >= width) {
             point.x = Math.min(width, Math.max(0, point.x));
             point.dx *= -1;
@@ -83,8 +72,8 @@ export default function NetworkBackdrop() {
           const point = points[i];
           for (let j = i + 1; j < points.length; j++) line(point, points[j], LINK_DISTANCE);
           if (pointer) line(point, pointer, POINTER_DISTANCE, true);
-          ctx.fillStyle = "#9cdae9";
-          ctx.globalAlpha = 0.46;
+          ctx.fillStyle = "#b4edf8";
+          ctx.globalAlpha = 0.68;
           ctx.beginPath();
           ctx.arc(point.x, point.y, point.r, 0, Math.PI * 2);
           ctx.fill();
@@ -100,23 +89,20 @@ export default function NetworkBackdrop() {
       frame = 0;
       last = null;
       pointer = null;
-      if (!paused() && !document.hidden) {
+      if (!document.hidden) {
         resize();
         frame = window.requestAnimationFrame(draw);
-      } else if (paused()) {
-        delete canvas.dataset.animated;
-        painted = false;
       }
     }
 
     function move(event) {
-      if (event.pointerType === "mouse" && !paused() && !coarse.matches) {
+      if (event.pointerType === "mouse" && !coarse.matches) {
         pointer = { x: event.clientX, y: event.clientY };
       }
     }
     const clearPointer = () => { pointer = null; };
     function leave(event) { if (!event.relatedTarget) clearPointer(); }
-    const onResize = () => { if (!document.hidden && !paused()) resize(); };
+    const onResize = () => { if (!document.hidden) resize(); };
     function inputChanged() { points = []; sync(); }
 
     window.addEventListener("resize", onResize, { passive: true });
@@ -124,14 +110,9 @@ export default function NetworkBackdrop() {
     window.addEventListener("pointerout", leave, { passive: true });
     window.addEventListener("blur", clearPointer);
     document.addEventListener("visibilitychange", sync);
-    function motionChanged() {
-      setReducedMotion(reduced.matches);
-      sync();
-    }
-    reduced.addEventListener("change", motionChanged);
+    reduced.addEventListener("change", sync);
     coarse.addEventListener("change", inputChanged);
-    syncRef.current = sync;
-    motionChanged();
+    sync();
 
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
@@ -140,19 +121,11 @@ export default function NetworkBackdrop() {
       window.removeEventListener("pointerout", leave);
       window.removeEventListener("blur", clearPointer);
       document.removeEventListener("visibilitychange", sync);
-      reduced.removeEventListener("change", motionChanged);
-      syncRef.current = null;
+      reduced.removeEventListener("change", sync);
       coarse.removeEventListener("change", inputChanged);
       delete canvas.dataset.animated;
     };
   }, []);
 
-  return <>
-    <canvas aria-hidden="true" ref={ref} className="portfolio-network-canvas" />
-    {reducedMotion && (
-      <button type="button" className="portfolio-network-toggle" onClick={toggle}>
-        {enabled ? "Ferma sfondo animato" : "Anima lo sfondo"}
-      </button>
-    )}
-  </>;
+  return <canvas aria-hidden="true" ref={ref} className="portfolio-network-canvas" />;
 }
