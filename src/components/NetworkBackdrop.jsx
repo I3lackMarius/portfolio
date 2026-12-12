@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { networkBudget, nextFrameStep } from "./networkBudget.js";
 
 const LINK_DISTANCE = 145;
@@ -6,6 +6,16 @@ const POINTER_DISTANCE = 195;
 
 export default function NetworkBackdrop() {
   const ref = useRef(null);
+  const preference = useRef(false);
+  const syncRef = useRef(null);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+
+  function toggle() {
+    preference.current = !preference.current;
+    setEnabled(preference.current);
+    syncRef.current?.();
+  }
 
   useEffect(() => {
     const canvas = ref.current;
@@ -13,6 +23,7 @@ export default function NetworkBackdrop() {
     if (!ctx) return undefined;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const paused = () => reduced.matches && !preference.current;
     const coarse = window.matchMedia("(pointer: coarse)");
     let width = 0, height = 0, points = [], pointer = null, frame = 0, last = null, painted = false;
 
@@ -49,7 +60,7 @@ export default function NetworkBackdrop() {
 
     function draw(now) {
       frame = 0;
-      if (document.hidden || reduced.matches) return;
+      if (document.hidden || paused()) return;
       const dt = nextFrameStep(now, last, coarse.matches);
       if (dt !== null) {
         last = now;
@@ -89,23 +100,23 @@ export default function NetworkBackdrop() {
       frame = 0;
       last = null;
       pointer = null;
-      if (!reduced.matches && !document.hidden) {
+      if (!paused() && !document.hidden) {
         resize();
         frame = window.requestAnimationFrame(draw);
-      } else if (reduced.matches) {
+      } else if (paused()) {
         delete canvas.dataset.animated;
         painted = false;
       }
     }
 
     function move(event) {
-      if (event.pointerType === "mouse" && !reduced.matches && !coarse.matches) {
+      if (event.pointerType === "mouse" && !paused() && !coarse.matches) {
         pointer = { x: event.clientX, y: event.clientY };
       }
     }
     const clearPointer = () => { pointer = null; };
     function leave(event) { if (!event.relatedTarget) clearPointer(); }
-    const onResize = () => { if (!document.hidden && !reduced.matches) resize(); };
+    const onResize = () => { if (!document.hidden && !paused()) resize(); };
     function inputChanged() { points = []; sync(); }
 
     window.addEventListener("resize", onResize, { passive: true });
@@ -113,9 +124,14 @@ export default function NetworkBackdrop() {
     window.addEventListener("pointerout", leave, { passive: true });
     window.addEventListener("blur", clearPointer);
     document.addEventListener("visibilitychange", sync);
-    reduced.addEventListener("change", sync);
+    function motionChanged() {
+      setReducedMotion(reduced.matches);
+      sync();
+    }
+    reduced.addEventListener("change", motionChanged);
     coarse.addEventListener("change", inputChanged);
-    sync();
+    syncRef.current = sync;
+    motionChanged();
 
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
@@ -124,11 +140,19 @@ export default function NetworkBackdrop() {
       window.removeEventListener("pointerout", leave);
       window.removeEventListener("blur", clearPointer);
       document.removeEventListener("visibilitychange", sync);
-      reduced.removeEventListener("change", sync);
+      reduced.removeEventListener("change", motionChanged);
+      syncRef.current = null;
       coarse.removeEventListener("change", inputChanged);
       delete canvas.dataset.animated;
     };
   }, []);
 
-  return <canvas aria-hidden="true" ref={ref} className="portfolio-network-canvas" />;
+  return <>
+    <canvas aria-hidden="true" ref={ref} className="portfolio-network-canvas" />
+    {reducedMotion && (
+      <button type="button" className="portfolio-network-toggle" onClick={toggle}>
+        {enabled ? "Ferma sfondo animato" : "Anima lo sfondo"}
+      </button>
+    )}
+  </>;
 }

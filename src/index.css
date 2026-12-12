@@ -248,3 +248,18 @@ body {
 .portfolio-network-canvas[data-animated] {
   visibility: visible;
 }
+
+.portfolio-network-toggle {
+  position: fixed;
+  z-index: 20;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  border: 1px solid #8cc2d47a;
+  border-radius: 999px;
+  padding: 8px 13px;
+  min-height: 44px;
+  background: #101e34;
+  color: #d3ebf2;
+  font-size: 12px;
+}
+.portfolio-network-toggle:focus-visible { outline: 2px solid #bce7f3; outline-offset: 3px; }
