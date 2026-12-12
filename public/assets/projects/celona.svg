@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="460" viewBox="0 0 720 460">
+<defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#c5e1ef"/><stop offset="1" stop-color="#536e98"/></linearGradient><radialGradient id="b"><stop stop-color="#63878a"/><stop offset="1" stop-color="#345368"/></radialGradient></defs>
+<path fill="url(#a)" d="M0 0h720v460H0z"/><ellipse cx="355" cy="392" rx="221" ry="31" fill="#1e3e5b" opacity=".28"/>
+<path d="M141 306c0-61 101-96 219-96s220 35 220 96v28c0 52-103 91-220 91s-219-39-219-91z" fill="#284c62"/><ellipse cx="360" cy="307" rx="221" ry="100" fill="url(#b)" stroke="#c4d9cf" stroke-width="4"/><ellipse cx="360" cy="307" rx="190" ry="77" fill="none" stroke="#1b3544" stroke-width="22"/><ellipse cx="360" cy="307" rx="190" ry="77" fill="none" stroke="#91aaa8" stroke-dasharray="10 13" stroke-width="2"/>
+<path d="M210 296q149-208 294-4q-115 67-294 4" fill="#648a83"/><path d="M240 290v-47l39-34 40 33v48z" fill="#f3dac3"/><path d="M230 245l49-43 50 43-12 8-38-31-38 31z" fill="#aa624e"/><path d="M268 263h20v28h-20z" fill="#416474"/><path d="M387 295v-67l81-16 32 22v61z" fill="#c5d8da"/><path d="M387 228l81-24 32 29-78 20z" fill="#607b87"/><path d="M419 273h40v23h-40z" fill="#4a6877"/><path d="M461 205v-40h12v45z" fill="#627a86"/>
+<path d="M216 297Q233 70 360 70t145 227" fill="#a2d4f1" fill-opacity=".09" stroke="#e6f4fb" stroke-width="2.1"/><path d="M252 222q105-61 207 0M278 160q79-41 159 0M301 287q19-173 59-217 41 44 59 217" fill="none" stroke="#e6f4fb" opacity=".52"/>
+<text x="360" y="117" text-anchor="middle" fill="#244360" font-family="Georgia,serif" font-size="24" letter-spacing="5">CELONA</text>
+</svg>

@@ -3,7 +3,7 @@ import { Tilt } from "react-tilt";
 import { motion } from "framer-motion";
 
 import { styles } from "../styles";
-import github from "/assets/github.png";
+import { featuredProjects } from "./featuredProjects.js";
 import { SectionWrapper } from "../hoc";
 import { fadeIn, textVariant } from "../utils/motion";
 
@@ -16,9 +16,13 @@ const ProjectCard = ({
   tags,
   image,
   source_code_link,
+  href,
+  action,
+  status,
 }) => {
+  const link = href || source_code_link;
   return (
-    <motion.div variants={fadeIn("up", "spring", index * 0.5, 0.75)}>
+    <motion.div variants={fadeIn("up", "spring", Math.min(index, 3) * 0.15, 0.75)} className="w-full sm:w-auto">
       <Tilt
         options={{
           max: 45,
@@ -30,22 +34,23 @@ const ProjectCard = ({
         <div className="relative w-full h-[230px]">
           <img
             src={image}
-            alt="project_image"
+            alt=""
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover rounded-2xl"
           />
 
-          <div className="absolute inset-0 flex justify-end m-3 card-img_hover">
-            <div
-              onClick={() => window.open(source_code_link, "_blank")}
-              className="black-gradient w-10 h-10 rounded-full flex justify-center items-center cursor-pointer"
-            >
-              <img
-                src={github}
-                alt="source code"
-                className="w-1/2 h-1/2 object-contain"
-              />
-            </div>
-          </div>
+          {link && (
+            <a href={link} target="_blank" rel="noopener noreferrer"
+              aria-label={`${action}: ${name}`}
+              className="absolute right-3 top-3 rounded-full bg-[#080f1c] px-4 py-2 text-sm text-white ring-1 ring-white/30 hover:ring-white/80"
+            >{action} ↗</a>
+          )}
+          {status && (
+            <span className="absolute right-3 top-3 rounded-full bg-[#080f1c] px-4 py-2 text-sm text-white ring-1 ring-white/30">
+              {status}
+            </span>
+          )}
         </div>
 
         <div className="mt-5">
@@ -69,7 +74,14 @@ const ProjectCard = ({
 };
 
 const Works = () => {
-  const { t } = useTranslation("global");
+  const { t, i18n } = useTranslation("global");
+  const localProjects = featuredProjects(i18n.resolvedLanguage || i18n.language);
+  const existing = t("Works.Projects", { returnObjects: true });
+  const action = localProjects[0].action;
+  const projects = [
+    ...localProjects,
+    ...(Array.isArray(existing) ? existing.map((entry) => ({ ...entry, action })) : []),
+  ];
   return (
     <>
       <motion.div variants={textVariant()}>
@@ -87,15 +99,9 @@ const Works = () => {
       </div>
 
       <div className="mt-20 flex flex-wrap gap-7">
-        {Object.entries(t("Works.Projects", { returnObjects: true })).map(
-          (project, index) => (
-            <ProjectCard
-              key={`project-${index}`}
-              index={index}
-              {...project[1]}
-            />
-          )
-        )}
+        {projects.map((project, index) => (
+          <ProjectCard key={project.id || project.name} index={index} {...project} />
+        ))}
       </div>
     </>
   );
