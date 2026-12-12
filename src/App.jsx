@@ -1,4 +1,3 @@
-import { useTouchLayout } from "./components/canvas/useTouchLayout.js";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 
@@ -10,21 +9,18 @@ import {
   Navbar,
   Tech,
   Works,
-  StarsCanvas,
 } from "./components";
 
 import Login from "./components/Login.jsx";
 import PrivateArea from "./components/PrivateArea.jsx";
 
 const PortfolioPage = () => {
-  const touchLayout = useTouchLayout();
   return (
-    <div className="relative z-0 bg-primary">
+    <div className="portfolio-page relative z-0 bg-primary">
       <div className="bg-hero-pattern bg-cover bg-no-repeat bg-center">
         <Navbar />
         <Hero />
       </div>
-      {!touchLayout && <StarsCanvas />}
       <About />
       <Experience />
       <Tech />
