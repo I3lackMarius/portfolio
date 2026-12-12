@@ -3,14 +3,14 @@ import { Tilt } from "react-tilt";
 import { motion } from "framer-motion";
 
 import { styles } from "../styles";
-import { featuredProjects } from "./featuredProjects.js";
+import { portfolioProjects } from "./featuredProjects.js";
+import legacyProjects from "./legacyProjects.json";
 import { SectionWrapper } from "../hoc";
 import { fadeIn, textVariant } from "../utils/motion";
 
 import { useTranslation } from "react-i18next";
 
 const ProjectCard = ({
-  index,
   name,
   description,
   tags,
@@ -22,7 +22,7 @@ const ProjectCard = ({
 }) => {
   const link = href || source_code_link;
   return (
-    <motion.div variants={fadeIn("up", "spring", Math.min(index, 3) * 0.15, 0.75)} className="w-full sm:w-auto">
+    <article className="w-full sm:w-auto">
       <Tilt
         options={{
           max: 45,
@@ -69,19 +69,15 @@ const ProjectCard = ({
           ))}
         </div>
       </Tilt>
-    </motion.div>
+    </article>
   );
 };
 
 const Works = () => {
   const { t, i18n } = useTranslation("global");
-  const localProjects = featuredProjects(i18n.resolvedLanguage || i18n.language);
-  const existing = t("Works.Projects", { returnObjects: true });
-  const action = localProjects[0].action;
-  const projects = [
-    ...localProjects,
-    ...(Array.isArray(existing) ? existing.map((entry) => ({ ...entry, action })) : []),
-  ];
+  const language = i18n.resolvedLanguage || i18n.language;
+  const locale = language?.toLowerCase().startsWith("it") ? "it" : "gb";
+  const projects = portfolioProjects(language, t("Works.Projects", { returnObjects: true }), legacyProjects[locale]);
   return (
     <>
       <motion.div variants={textVariant()}>
@@ -99,8 +95,8 @@ const Works = () => {
       </div>
 
       <div className="mt-20 flex flex-wrap gap-7">
-        {projects.map((project, index) => (
-          <ProjectCard key={project.id || project.name} index={index} {...project} />
+        {projects.map((project) => (
+          <ProjectCard key={project.id} {...project} />
         ))}
       </div>
     </>

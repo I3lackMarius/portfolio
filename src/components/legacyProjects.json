@@ -1,0 +1,126 @@
+{
+  "it": [
+    {
+      "name": "App Web Riconoscitore Facciale",
+      "description": "Una vetrina delle mie capacità full-stack, che combina lo stack PERN con l'intelligenza artificiale di Clarifai per un'esperienza utente fluida. Questo progetto riflette la mia capacità di integrare tecnologie complesse e dare priorità alla sicurezza degli utenti.",
+      "tags": [
+        {
+          "name": "react",
+          "color": "blue-text-gradient"
+        },
+        {
+          "name": "express",
+          "color": "green-text-gradient"
+        },
+        {
+          "name": "postgresql",
+          "color": "pink-text-gradient"
+        }
+      ],
+      "image": "assets/PERNappDemoFrontend.gif",
+      "source_code_link": "https://facerecognitionapp-3t77.onrender.com"
+    },
+    {
+      "name": "Wp+Woo e-commerce con configuratore prodotto al 100%",
+      "description": "Un sito di e-commerce minimalista ma potente, che dimostra la mia competenza in WordPress, WooCommerce e marketing online. È una testimonianza della mia capacità di fornire soluzioni su misura che guidano il successo aziendale.",
+      "tags": [
+        {
+          "name": "WordPress",
+          "color": "blue-text-gradient"
+        },
+        {
+          "name": "WooCommerce",
+          "color": "green-text-gradient"
+        },
+        {
+          "name": "Stripe",
+          "color": "pink-text-gradient"
+        }
+      ],
+      "image": "assets/photocard.gif",
+      "source_code_link": "https://etichettephotocard.it/"
+    },
+    {
+      "name": "Nuovi in arrivo",
+      "description": "Il prossimo progetto potrebbe essere tuo, sentiti libero di contattarmi in qualsiasi momento! :)",
+      "tags": [
+        {
+          "name": "react",
+          "color": "blue-text-gradient"
+        },
+        {
+          "name": "restapi",
+          "color": "green-text-gradient"
+        },
+        {
+          "name": "mssql",
+          "color": "pink-text-gradient"
+        }
+      ],
+      "image": "assets/WantYou.jpg",
+      "source_code_link": "https://www.linkedin.com/in/l3lackmarius/"
+    }
+  ],
+  "gb": [
+    {
+      "name": "Face Recognition Web App",
+      "description": "A showcase of my full-stack capabilities, combining the PERN stack with Clarifai's AI for a seamless user experience. This project reflects my ability to integrate complex technologies and prioritize user security.",
+      "tags": [
+        {
+          "name": "react",
+          "color": "blue-text-gradient"
+        },
+        {
+          "name": "express",
+          "color": "green-text-gradient"
+        },
+        {
+          "name": "postgresql",
+          "color": "pink-text-gradient"
+        }
+      ],
+      "image": "assets/PERNappDemoFrontend.gif",
+      "source_code_link": "https://facerecognitionapp-3t77.onrender.com"
+    },
+    {
+      "name": "Wp+Woo e-commerce with 100% custom product",
+      "description": "A minimalist yet powerful e-commerce site, demonstrating my proficiency in WordPress, WooCommerce, and online marketing. It's a testament to my ability to deliver tailored solutions that drive business success.",
+      "tags": [
+        {
+          "name": "WordPress",
+          "color": "blue-text-gradient"
+        },
+        {
+          "name": "WooCommerce",
+          "color": "green-text-gradient"
+        },
+        {
+          "name": "Stripe",
+          "color": "pink-text-gradient"
+        }
+      ],
+      "image": "assets/photocard.gif",
+      "source_code_link": "https://etichettephotocard.it/"
+    },
+    {
+      "name": "Newer are yet to come",
+      "description": "The next project could be yours, feel free to contact me anytime! :)",
+      "tags": [
+        {
+          "name": "react",
+          "color": "blue-text-gradient"
+        },
+        {
+          "name": "restapi",
+          "color": "green-text-gradient"
+        },
+        {
+          "name": "mssql",
+          "color": "pink-text-gradient"
+        }
+      ],
+      "image": "assets/WantYou.jpg",
+      "source_code_link": "https://www.linkedin.com/in/l3lackmarius/"
+    }
+  ]
+}

@@ -42,3 +42,15 @@ export function featuredProjects(language) {
     tags: tags.map((tag, index) => ({ name: tag, color: colors[index] })),
   }));
 }
+
+const legacyIds = ["face-recognition", "photocard", "project-invitation"];
+
+export function portfolioProjects(language, translated, fallback) {
+  const featured = featuredProjects(language);
+  const legacy = legacyIds.map((id, index) => {
+    const localized = translated?.[index];
+    const valid = typeof localized?.name === "string" && Array.isArray(localized.tags);
+    return { ...(valid ? localized : fallback[index]), id, action: featured[0].action };
+  });
+  return [...featured, ...legacy];
+}
