@@ -1,4 +1,4 @@
-# P11B - Platform integration
+# P11B - Cross-module integration
 
 Status: locally verified; Product Owner acceptance pending. This checkpoint
 uses synthetic identities and an isolated MongoDB replica set only.

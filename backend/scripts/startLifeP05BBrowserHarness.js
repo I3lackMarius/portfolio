@@ -355,6 +355,28 @@ const seedSyntheticData = async () => {
     console.log("Synthetic P10 accounts: health-owner@example.test, health-member@example.test");
   }
 
+  if (process.env.P11_BROWSER_FIXTURES === "1") {
+    const owner = await createSyntheticUser(User, {
+      name: "Synthetic Integrated Owner", email: "integrated-owner@example.test",
+    });
+    const member = await createSyntheticUser(User, {
+      name: "Synthetic Integrated Member", email: "integrated-member@example.test",
+    });
+    const shared = await createWorkspace(owner, {
+      name: "Integrated workspace", role: "owner",
+      modules: ["finance", "journal", "productivity", "health"],
+    }, stores);
+    await membershipRepository.create({ tenantId: shared._id, userId: member._id, role: "member" });
+    await createWorkspace(owner, {
+      name: "Alternate integrated workspace", role: "owner",
+      modules: ["finance", "journal", "productivity", "health"],
+    }, stores);
+    await createWorkspace(owner, {
+      name: "Integrated Journal-only workspace", role: "owner", modules: ["journal"],
+    }, stores);
+    console.log("Synthetic P11 accounts: integrated-owner@example.test, integrated-member@example.test");
+  }
+
   await createSyntheticUser(User, {
     name: "Synthetic Admin Without Membership",
     email: "admin-no-workspace@example.test",

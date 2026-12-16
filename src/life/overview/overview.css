@@ -211,6 +211,10 @@
   font-size: 12px;
 }
 
+.life-overview-widget--finance-balance .life-widget__content {
+  display: flow-root;
+}
+
 .life-overview-bankcard {
   position: relative;
   isolation: isolate;
@@ -219,6 +223,7 @@
   flex-direction: column;
   justify-content: space-between;
   overflow: visible;
+  margin-top: 17px;
   border-radius: 12px;
   padding: 20px 14px 0;
   background:

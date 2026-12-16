@@ -13,9 +13,19 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useLife } from "./LifeProvider.jsx";
 import { LifeShell, ThemeToggleButton, useTheme } from "./ThemeProvider.jsx";
 import { Button, ModuleTheme, StatusBadge } from "./components/index.js";
-import { FinancePage } from "./finance/FinancePage.jsx";
-import { JournalPage } from "./journal/JournalPage.jsx";
 import "./life.css";
+
+const FinancePage = lazy(() =>
+  import("./finance/FinancePage.jsx").then((module) => ({
+    default: module.FinancePage,
+  })),
+);
+
+const JournalPage = lazy(() =>
+  import("./journal/JournalPage.jsx").then((module) => ({
+    default: module.JournalPage,
+  })),
+);
 
 const ProductivityPage = lazy(() =>
   import("./productivity/ProductivityPage.jsx").then((module) => ({
@@ -41,6 +51,7 @@ const messages = {
     noWorkspace: "No workspace",
     loadingWorkspaces: "Loading workspaces...",
     loadingContext: "Verifying workspace access...",
+    loadingModule: "Loading module...",
     loadError: "Unable to load workspace information.",
     retry: "Retry",
     openNavigation: "Open navigation",
@@ -92,6 +103,7 @@ const messages = {
     noWorkspace: "Nessuno spazio",
     loadingWorkspaces: "Caricamento degli spazi di lavoro...",
     loadingContext: "Verifica dell'accesso allo spazio...",
+    loadingModule: "Caricamento del modulo...",
     loadError: "Impossibile caricare le informazioni dello spazio.",
     retry: "Riprova",
     openNavigation: "Apri navigazione",
@@ -485,21 +497,29 @@ export const ModulePage = () => {
   }
 
   if (moduleKey === "finance") {
-    return <FinancePage key={selectedTenantId} />;
+    return (
+      <Suspense fallback={<p className="life-notice" role="status">{text.loadingModule}</p>}>
+        <FinancePage key={selectedTenantId} />
+      </Suspense>
+    );
   }
   if (moduleKey === "journal") {
-    return <JournalPage key={selectedTenantId} />;
+    return (
+      <Suspense fallback={<p className="life-notice" role="status">{text.loadingModule}</p>}>
+        <JournalPage key={selectedTenantId} />
+      </Suspense>
+    );
   }
   if (moduleKey === "productivity") {
     return (
-      <Suspense fallback={<p className="life-notice" role="status">{text.loadingContext}</p>}>
+      <Suspense fallback={<p className="life-notice" role="status">{text.loadingModule}</p>}>
         <ProductivityPage key={selectedTenantId} />
       </Suspense>
     );
   }
   if (moduleKey === "health") {
     return (
-      <Suspense fallback={<p className="life-notice" role="status">{text.loadingContext}</p>}>
+      <Suspense fallback={<p className="life-notice" role="status">{text.loadingModule}</p>}>
         <HealthPage key={selectedTenantId} />
       </Suspense>
     );

@@ -418,6 +418,46 @@ const financeDateOffset = (days) => {
   return date.toISOString().slice(0, 10);
 };
 
+test('new Finance serverless adapters dispatch the same requests as Express', async () => {
+  const auth = await authenticate(owner.email);
+  const id = '0123456789abcdef01234567';
+  const routes = [
+    { path: '/fx-rates', adapter: '../../../api/life/v1/finance/fx-rates.js' },
+    { path: `/investments/${id}/unlinked-movements`, adapter: '../../../api/life/v1/finance/investments/[portfolioId]/unlinked-movements.js' },
+    { path: `/investments/${id}/contribution-plan`, adapter: '../../../api/life/v1/finance/investments/[portfolioId]/contribution-plan.js' },
+    { path: `/investments/${id}/operations/${id}/correct`, adapter: '../../../api/life/v1/finance/investments/[portfolioId]/operations/[operationId]/correct.js', method: 'POST', body: {} },
+    { path: `/liabilities/${id}/mortgage-payments`, adapter: '../../../api/life/v1/finance/liabilities/[liabilityId]/mortgage-payments.js' },
+  ];
+  for (const route of routes) {
+    const expressResponse = await request(auth, route.path, {
+      method: route.method, body: route.body, key: 'p11-adapter-test',
+    });
+    const handler = (await import(route.adapter)).default;
+    const adapterServer = createServer(handler);
+    await new Promise((resolve, reject) => {
+      adapterServer.once('error', reject);
+      adapterServer.listen(0, '127.0.0.1', resolve);
+    });
+    try {
+      const url = new URL(`http://127.0.0.1:${adapterServer.address().port}/api/life/v1/finance${route.path}`);
+      url.searchParams.set('tenantId', String(tenant._id));
+      const adapterResponse = await fetch(url, {
+        method: route.method ?? 'GET',
+        headers: {
+          Origin: origin, Cookie: auth.cookie, 'X-CSRF-Token': auth.csrfToken,
+          'Content-Type': 'application/json', 'Idempotency-Key': 'p11-adapter-test',
+        },
+        ...(route.body ? { body: JSON.stringify(route.body) } : {}),
+      });
+      assert.equal(adapterResponse.status, expressResponse.status, route.path);
+      assert.deepEqual(await adapterResponse.json(), await expressResponse.json(), route.path);
+    } finally {
+      await new Promise((resolve, reject) =>
+        adapterServer.close((error) => error ? reject(error) : resolve()));
+    }
+  }
+});
+
 test('balance sheet keeps valuation history, currencies, tenant access and net worth exact', async () => {
   const ownerAuth = await authenticate(owner.email);
   const memberAuth = await authenticate(member.email);
