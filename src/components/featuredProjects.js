@@ -10,6 +10,7 @@ const rows = [
   },
   {
     id: "celona",
+    hidden: true,
     name: "Celona Assicurazioni",
     image: "/assets/projects/celona.svg",
     tags: ["Three.js", "WebGL", "Netlify"],
@@ -34,7 +35,7 @@ const colors = ["blue-text-gradient", "green-text-gradient", "pink-text-gradient
 
 export function featuredProjects(language) {
   const italian = language?.toLowerCase().startsWith("it");
-  return rows.map(({ id, name, href, image, tags, it, gb, statusIt, statusGb }) => ({
+  return rows.filter(({ hidden }) => !hidden).map(({ id, name, href, image, tags, it, gb, statusIt, statusGb }) => ({
     id, name, image, href,
     description: italian ? it : gb,
     status: italian ? statusIt : statusGb,
