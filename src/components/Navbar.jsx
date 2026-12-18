@@ -7,13 +7,11 @@ import close from "/assets/close.svg";
 import personal from "/assets/ProfilePic.jpg";
 
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../context/AuthContext.jsx";
 
 const Navbar = () => {
   const [active, setActive] = useState("");
   const [toggle, setToggle] = useState(false);
   const { t, i18n } = useTranslation("global");
-  const { user } = useAuth();
   const [language, setLanguage] = useState(
     i18n.resolvedLanguage === "it" ? "it" : "gb",
   );
@@ -102,12 +100,6 @@ const Navbar = () => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Link
-            to={user ? "/private" : "/login"}
-            className="text-white text-sm font-medium"
-          >
-            {user ? t("Navbar.PrivateArea") : t("Navbar.Login")}
-          </Link>
           <button
             onClick={toggleLanguage}
             className="rounded-full p-1 bg-blue-300 focus:outline-none mx-2 "
