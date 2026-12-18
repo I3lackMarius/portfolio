@@ -21,6 +21,7 @@ const rows = [
   },
   {
     id: "scada",
+    hidden: true,
     name: "l3lack Studio · HMI/SCADA",
     image: "/assets/projects/scada.svg",
     tags: ["SCADA", "Three.js", "OPC UA"],
@@ -53,5 +54,5 @@ export function portfolioProjects(language, translated, fallback) {
     const valid = typeof localized?.name === "string" && Array.isArray(localized.tags);
     return { ...(valid ? localized : fallback[index]), id, action: featured[0].action };
   });
-  return [...featured, ...legacy];
+  return [...featured, ...legacy.filter(({ id }) => id !== "face-recognition")];
 }
