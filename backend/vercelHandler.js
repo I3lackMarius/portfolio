@@ -1,11 +1,11 @@
-export const createVercelHandler = ({ app, connectDB }) =>
+export const createVercelHandler = ({ app, connectDB, shouldConnect = () => true }) =>
   async (req, res) => {
     if (req.method === 'OPTIONS') {
       return app(req, res);
     }
 
     try {
-      await connectDB();
+      if (shouldConnect(req)) await connectDB();
       return app(req, res);
     } catch (error) {
       const code =

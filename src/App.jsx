@@ -46,7 +46,7 @@ const PrivateRoute = () => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (!user.isAdmin) {
+  if (!user.isAdmin && !(user.authProvider === "google" && user.portalAccess === true)) {
     return <Navigate to="/" replace />;
   }
 

@@ -9,6 +9,7 @@ import { api } from "../services/api.js";
 const copy = {
   it: {
     zone: "Spazio personale",
+    logoutFailed: "Impossibile terminare la sessione. Riprova.",
     modules: "I tuoi strumenti",
     home: "Casa intelligente",
     description: "Controlla la casa e consulta le dashboard di Home Assistant.",
@@ -20,6 +21,7 @@ const copy = {
   },
   gb: {
     zone: "Personal space",
+    logoutFailed: "Unable to end the session. Please try again.",
     modules: "Your tools",
     home: "Smart home",
     description: "Control your home and view Home Assistant dashboards.",
@@ -73,6 +75,7 @@ const PrivateArea = () => {
   const navigate = useNavigate();
   const [access, setAccess] = useState(null);
   const [error, setError] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -90,10 +93,13 @@ const PrivateArea = () => {
     return () => { active = false; };
   }, []);
 
-  const handleLogout = () => {
-    setAccess(null);
-    logout();
-    navigate("/login", { replace: true });
+  const handleLogout = async () => {
+    if (await logout()) {
+      setAccess(null);
+      navigate("/login", { replace: true });
+    } else {
+      setLogoutError(true);
+    }
   };
 
   return (
@@ -106,6 +112,7 @@ const PrivateArea = () => {
             <button type="button" className="rounded-lg border border-white/20 px-4 py-2 hover:border-white/50" onClick={handleLogout}>{t("Auth.Logout")}</button>
           </nav>
         </header>
+        {logoutError && <p role="alert" className="mb-4 text-sm text-red-300">{labels.logoutFailed}</p>}
         <section aria-labelledby="private-area-title" className="mb-8 rounded-2xl bg-black-100 p-6 sm:p-8">
           <h1 id="private-area-title" className="mb-3 text-3xl font-bold sm:text-4xl">{t("Auth.PrivateTitle")}</h1>
           {access ? (
