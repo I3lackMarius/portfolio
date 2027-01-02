@@ -8,7 +8,8 @@ export const getHomeAssistantUrl = (value) => {
     const url = new URL(value);
     if (
       url.protocol !== 'https:' ||
-      url.hostname !== 'casa.negrumarius.com' ||
+      !(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.negrumarius\.com$/).test(url.hostname) ||
+      url.hostname === 'www.negrumarius.com' ||
       url.port || url.username || url.password || url.search || url.hash
     ) return null;
     return url.href;

@@ -59,11 +59,11 @@ The card remains disabled until both `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_OW
 are set in the **server-side** environment. The owner email must match an existing admin account. For example, after the remote tunnel is configured and tested:
 
 ```env
-HOME_ASSISTANT_URL=https://casa.negrumarius.com/casa-3d/casa-3d
+HOME_ASSISTANT_URL=https://<protected-subdomain>.negrumarius.com/<dashboard-path>
 HOME_ASSISTANT_OWNER_EMAIL=existing-owner@example.invalid
 ```
 
-Only HTTPS on `casa.negrumarius.com` (default port, no credentials, query, or
+Only HTTPS on a dedicated, first-level subdomain of `negrumarius.com` other than `www` (default port, no credentials, query, or
 fragment) is accepted. Do not use a VITE-prefixed variable, store Home Assistant
 tokens here, or expose a Vercel proxy to the home network. Home Assistant and the
 remote gateway must enforce their own authentication; the portal link is not SSO.

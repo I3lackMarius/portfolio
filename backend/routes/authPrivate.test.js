@@ -6,12 +6,12 @@ import User from '../models/User.js';
 import { getHomeAssistantUrl } from '../controllers/authController.js';
 
 const syntheticKey = 'synthetic-home-portal-unit-test-key-not-production';
-const homeUrl = 'https://casa.negrumarius.com/casa-3d/casa-3d';
+const homeUrl = 'https://portal-test.negrumarius.com/casa-3d/casa-3d';
 
 test('validates the dedicated HTTPS destination without accepting credentials or unrelated origins', () => {
   assert.equal(getHomeAssistantUrl(homeUrl), homeUrl);
-  assert.equal(getHomeAssistantUrl('https://casa.negrumarius.com'), 'https://casa.negrumarius.com/');
-  for (const invalid of [undefined, '', 'not a URL', 'javascript:alert(1)', 'http://casa.negrumarius.com', 'https://casa.negrumarius.com.evil.invalid/', 'https://evil.invalid/', 'https://casa.negrumarius.com:8443/', 'https://user:pass@casa.negrumarius.com/', homeUrl + '?token=private', homeUrl + '#token']) {
+  assert.equal(getHomeAssistantUrl('https://portal-test.negrumarius.com'), 'https://portal-test.negrumarius.com/');
+  for (const invalid of [undefined, '', 'not a URL', 'javascript:alert(1)', 'http://portal-test.negrumarius.com', 'https://portal-test.negrumarius.com.evil.invalid/', 'https://evil.invalid/', 'https://negrumarius.com/', 'https://www.negrumarius.com/', 'https://portal-test.negrumarius.com:8443/', 'https://user:pass@portal-test.negrumarius.com/', homeUrl + '?token=private', homeUrl + '#token']) {
     assert.equal(getHomeAssistantUrl(invalid), null, String(invalid));
   }
 });
@@ -51,7 +51,7 @@ test('private route verifies live admin identity, fails closed, and never caches
     const result = await request(token);
     assert.equal(result.status, expected);
     assert.equal(result.body.homeAssistant, undefined);
-    assert.doesNotMatch(JSON.stringify(result.body), /casa.negrumarius.com/);
+    assert.doesNotMatch(JSON.stringify(result.body), /portal-test.negrumarius.com/);
   }
   const verified = await request(sign('owner'));
   assert.equal(verified.status, 200);
