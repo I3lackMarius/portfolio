@@ -70,6 +70,44 @@ remote gateway must enforce their own authentication; the portal link is not SSO
 The link opens in a new tab without referrer information. The public portfolio
 and its navigation remain unchanged. No database migration or locale reseed is required.
 
+### Google owner sign-in
+
+Create a Google OAuth **Web application** using the canonical portfolio host:
+
+- Authorized JavaScript origin: `https://www.negrumarius.com` (if required)
+- Authorized redirect URI: `https://www.negrumarius.com/api/auth/google-callback`
+- Consent scopes: `openid email profile`; no offline access or other APIs.
+- If the consent screen is in Testing, add only the intended owner as a test user.
+
+Configure the server-side Vercel Production variables (do not use VITE-prefixed
+variables, paste secrets in chat, or commit actual values):
+
+```env
+GOOGLE_CLIENT_ID=<OAuth client ID>
+GOOGLE_CLIENT_SECRET=<OAuth client secret>
+GOOGLE_SESSION_SECRET=<random secret of at least 32 bytes, distinct from JWT_SECRET>
+GOOGLE_OWNER_EMAIL=<exact personal Google Gmail address>
+```
+
+All four are required. The Google sign-in button is disabled/hidden when the
+configuration is missing or invalid. Sign in at the canonical host's `/login`.
+The server exchanges the authorization code with Google using PKCE, verifies the
+ID-token signature using Google's keys and checks issuer, audience, expiry,
+nonce, verified email and the single configured owner's exact address. State is
+bound to a short-lived HttpOnly/Secure/SameSite cookie. The portal session is a
+separate host-only HttpOnly/Secure/SameSite cookie lasting up to 8 hours, signed
+with an independent key. No Google access/refresh/ID tokens are stored, exposed
+to the browser JavaScript, or logged by the application. Signing out clears the
+session cookie. Changing owner email or the session signing secret invalidates
+existing Google sessions.
+
+Google authorization is restricted to the personal portal's read routes; it
+does not create a MongoDB user or confer legacy administrator privileges. The
+existing email/password routes and admin account remain unchanged. The Home
+Assistant module still requires its separately configured owner and protected
+HTTPS endpoint. Neither the portfolio login nor Google is a bypass of Home
+Assistant's own authentication.
+
 ## Validation
 
 ```powershell

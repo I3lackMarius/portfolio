@@ -78,7 +78,10 @@ export const createAuthController = ({
   },
   register: (_req, res) =>
     res.status(403).json({ message: 'Public registration is disabled' }),
-  currentUser: (req, res) => res.json(publicUser(req.user)),
+  currentUser: (req, res) => res.json({
+    ...publicUser(req.user),
+    ...(req.authProvider === 'google' ? { authProvider: 'google', portalAccess: true } : {}),
+  }),
   privateArea: (req, res) =>
     res.json({
       message: 'Private area access granted',

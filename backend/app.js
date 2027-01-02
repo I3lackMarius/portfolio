@@ -11,7 +11,9 @@ const app = express();
 
 app.use(helmet());
 app.use(cors());
-app.use(morgan('dev'));
+// OAuth callbacks carry a short-lived authorization code and state in the URL.
+// Suppress application logging of all OAuth routes; never print these values.
+app.use(morgan('dev', { skip: (req) => req.path.toLowerCase().startsWith('/api/auth/google-') }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
