@@ -50,6 +50,26 @@ Remove-Item Env:ADMIN_EMAIL
 Sign in at `/login`; successful admin sessions can access `/private`. JWT signing
 requires `JWT_SECRET` and expires after one day.
 
+### Home Assistant (private area)
+
+The existing `/private` page includes an authenticated Home Assistant card. Only
+the configured owner's server-verified admin session can obtain the destination from the
+`GET /api/auth/private` response. The endpoint sends `Cache-Control: private, no-store`.
+The card remains disabled until both `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_OWNER_EMAIL`
+are set in the **server-side** environment. The owner email must match an existing admin account. For example, after the remote tunnel is configured and tested:
+
+```env
+HOME_ASSISTANT_URL=https://casa.negrumarius.com/casa-3d/casa-3d
+HOME_ASSISTANT_OWNER_EMAIL=existing-owner@example.invalid
+```
+
+Only HTTPS on `casa.negrumarius.com` (default port, no credentials, query, or
+fragment) is accepted. Do not use a VITE-prefixed variable, store Home Assistant
+tokens here, or expose a Vercel proxy to the home network. Home Assistant and the
+remote gateway must enforce their own authentication; the portal link is not SSO.
+The link opens in a new tab without referrer information. The public portfolio
+and its navigation remain unchanged. No database migration or locale reseed is required.
+
 ## Validation
 
 ```powershell
